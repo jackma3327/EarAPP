@@ -101,3 +101,52 @@ Manifest 共声明 **47 项 `uses-permission`**，其中与本次目标冲突或
   - `local`：仅最小蓝牙权限 + 完整耳机连接/按键写入流程（**推荐**）
   - `zeroPermission`：严格零权限，仅本地媒体按键监听（用于验证冲突边界）
 - CI：`.github/workflows/build-apk.yml` 在 push 时构建两个 APK 并运行 `scripts/verify_manifest.py` 守卫，确保无禁止权限、无网络/远控代码与组件。
+
+## 6. 耳机通信协议逆向（伍奇 Wuqi CLI，本工程已实现）
+
+### 6.1 证据来源与方法
+- REA `inspect-artifact` / `project-android-application-graph` 定位到 `classes8.dex` 内含 **224 个未加密的 `org.wuqi.android.*` 类**（伍奇芯片 SDK）。
+- 使用 androguard（纯 Python DEX 解析 + DAD 反编译）读取 `UUIDValue`、`UUIDDefines`、`CLIConsts`、`CLIPackConsts`、`CLIHeader`、`CLIPacketHeader`、`CLIProcessor`、`CommonFuns`、`ByteUtil`、`CliUtils`，还原出完整帧结构与 CRC 算法。
+- REA 的 JADX provider 因本机无 JDK 未能启用；该部分结论为 **静态反编译观测**，未做运行时验证。
+
+### 6.2 通道 UUID（`org.wuqi.android.core.base.UUIDValue`）
+| 用途 | UUID |
+|---|---|
+| BLE CLI Service | `00007033-0000-1000-8000-00805F9B34FB` |
+| BLE CLI 写（Wuqi） | `00001001-…`（备选 `00002001-…`） |
+| BLE CLI 通知/指示 | `00001002-…`（备选 `00002002-…`） |
+| SPP CLI | `00007033-0000-1000-8000-00805F9B34FB`（2093 方案为 `00001101-…`） |
+| SPP OTA / Dump / Record | `00007034` / `00007035` / `00002024` |
+| CCCD | `00002902-…` |
+
+> 之前实测「SPP 1101 能连上但无 ACK」正是因为使用了通用 SPP UUID；伍奇 CLI 通道应为 `00007033-…`。
+
+### 6.3 帧结构（`CLIProcessor`）
+**CLI 帧**（`createSendMsg`，多字节字段均为小端）：
+```
+23 23 | moduleID(2) | crc16(2) | msgID(2) | control(1) | reserved(1) | len(2) | sn(2) | payload | 40 40
+```
+- `crc16 = CRC32(payload) >> 16`（`CommonFuns.ffGetCrc16`）
+- `len = payload.size`，默认 `control=1`、`reserved=0`
+- `startByte=0x23`×2、`endByte=0x40`×2（`CLIConsts`）
+
+**Pack 帧**（`createPackSendMsg`）：
+```
+D0 D2 C5 C2 | version(1) | packLen(2) | type(1) | frameControl(1) | sn(2) | hec(1) | payload | FCS(4)
+```
+- `syncWords = D0 D2 C5 C2`；`hec = Crc8([version, packLen(2), type, frameControl, sn(2)])`（多项式 0x5E，初值 0xFF，结果异或 0xFF）
+- `FCS = CRC32(packHeader + payload)`，4 字节小端
+
+**CRC**：`ffGetCrc32` 为标准 CRC-32（表为 0xEDB88320 反射表，初值 0xFFFFFFFF，结果取反），已与 zlib 交叉验证一致。
+
+### 6.4 按键（触控）映射表
+来源：公开逆向项目 QCYbutMOD（面向伍奇 WQ7033/WQ7034 芯片），与本 APK 的伍奇 SDK 同源。
+
+- keyId：左耳 单击=1、双击=3、三击=5、长按=7；右耳 单击=2、双击=4、三击=6、长按=8
+- funcId：0 无动作、1 播放/暂停、2 上一曲、3 下一曲、4 语音助手、5 音量+、6 音量-、7 游戏模式、8 接听、9 拒接、11 ANC/通透切换
+- 负载：`[keyId, funcId]`（2 字节）；亦可使用 QCY 帧 `FF 04 2B 02 keyId funcId`（cmdId 0x2B）
+
+### 6.5 仍未知项与工程内解决方式
+- `AppCLIMsgID`（含 `APP_CLI_MSGID_SET_CUSTOMIZED_KEY`、`APP_CLI_MSGID_GET_CUSTOMIZED_KEY`、`APP_CLI_MSG_ID_GET_TOUCH_KEY_INFO`）在 SDK 中**只有枚举名、没有数值**，实际 msgID/moduleID 由加密业务代码传入，静态不可见。
+- 因此本工程实现了 4 种协议模式（伍奇 CLI / 伍奇 Pack / QCY 帧 / 直写特征）、可编辑的 moduleID、msgID、QCY cmd、自定义十六进制负载，以及**「探测 msgID」**功能：按范围逐个发送空负载 CLI 帧并解析/展示耳机响应，用于在真机上确定正确的命令号。
+- 响应解析支持 CLI（`23 23 …`）、Pack（`D0 D2 C5 C2 …`）、QCY（`FF len cmd plen …`）三种帧，并在界面「耳机响应」区域显示解析结果。

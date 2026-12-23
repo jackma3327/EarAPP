@@ -55,9 +55,16 @@ CI 会自动执行 `scripts/verify_manifest.py`，检查合并后的 Manifest �
    `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
    工作流会自动解码并注入 `ORG_GRADLE_PROJECT_keystorePath` 等属性，`app/build.gradle.kts` 检测到后 debug/release 均使用该密钥签名。
 
-## 适配真实耳机
+## 适配真实耳机（伍奇 Wuqi CLI 协议已实现）
 
-`KeyMapping.buildPacket()` 使用通用 9 字节帧作为占位协议；不同耳机（如杰理 RCSP、伍奇 CLI）的按键配置命令字节不同。请按耳机固件协议替换该函数，并在界面中填入对应的 SPP UUID 或 BLE Service/Characteristic UUID。
+协议常量与帧结构来自 `air.apk` 内未加密的 `org.wuqi.android.sdk.cli.*`（详见 [ANALYSIS.md 第 6 节](ANALYSIS.md)）：
+
+- 默认通道：SPP `00007033-…`；BLE Service `00007033-…`、写 `00001001-…`、通知 `00001002-…`
+- 协议模式：伍奇 CLI（`23 23 … 40 40`）/ 伍奇 Pack（`D0 D2 C5 C2 …`）/ QCY 帧（`FF len cmd plen …`）/ 直写特征（`[keyId, funcId]`）
+- 按键表：左耳 单击=1 双击=3 三击=5 长按=7；右耳 单击=2 双击=4 三击=6 长按=8；动作 funcId 0/1/2/3/4/5/6/7/8/9/11
+- **msgID 未知**：SDK 的 `AppCLIMsgID` 只有枚举名无数值，实际命令号在加密业务代码里。界面提供 moduleID / msgID / QCY cmd / 自定义负载输入，以及**「探测 msgID」**（按范围逐个发送空负载 CLI 帧并解析耳机响应），用于在真机上确定正确的命令号。
+
+使用建议：先「选择已配对耳机」→「读取 BLE 服务」确认 UUID → 「探测 msgID」观察哪些 msgID 有响应 → 填写正确的 msgID 后「写入耳机按键配置」。
 
 ## 说明
 
