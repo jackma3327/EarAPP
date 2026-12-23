@@ -8,6 +8,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # 若仓库配置了签名密钥（Settings → Secrets），所有构建使用同一把私钥，
+    # 产出的 APK 可以直接覆盖升级；未配置时退回 AGP 默认 debug 签名。
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,16 +28,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 若仓库配置了签名密钥（Settings → Secrets），则所有构建使用同一把私钥，
-      # 这样每次产出的 APK 都可以直接覆盖安装；未配置时退回 debug 签名。
       - name: Decode stable signing keystore
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        if: ${{ env.KEYSTORE_BASE64 != '' }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/earapp.jks"
-          echo "ORG_GRADLE_PROJECT_keystorePath=$RUNNER_TEMP/earapp.jks" >> "$GITHUB_ENV"
-          echo "ORG_GRADLE_PROJECT_keystorePassword=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
-          echo "ORG_GRADLE_PROJECT_keyAlias=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
-          echo "ORG_GRADLE_PROJECT_keyPassword=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/earapp.jks"
+          {
+            echo "ORG_GRADLE_PROJECT_keystorePath=$RUNNER_TEMP/earapp.jks"
+            echo "ORG_GRADLE_PROJECT_keystorePassword=$KEYSTORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_keyAlias=$KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_keyPassword=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Build debug APKs (local + zeroPermission)
         run: ./gradlew assembleDebug --no-daemon --stacktrace
