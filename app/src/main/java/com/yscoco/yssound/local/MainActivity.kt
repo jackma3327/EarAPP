@@ -364,11 +364,23 @@ class MainActivity : Activity() {
         }
         intent.getStringExtra("side")?.lowercase()?.let { value ->
             val index = EarSide.entries.indexOfFirst { it.name.lowercase() == value }
-            if (index >= 0) sideSpinner.setSelection(index)
+            if (index >= 0) {
+                sideSpinner.setSelection(index)
+            } else {
+                statusCallback("未知耳机侧参数：$value（可选 left/right）")
+            }
         }
         intent.getStringExtra("gesture")?.lowercase()?.let { value ->
-            val index = Gesture.entries.indexOfFirst { it.name.lowercase() == value }
-            if (index >= 0) gestureSpinner.setSelection(index)
+            val alias = when (value) {
+                "long", "longpress", "long-press" -> "long_press"
+                else -> value
+            }
+            val index = Gesture.entries.indexOfFirst { it.name.lowercase() == alias }
+            if (index >= 0) {
+                gestureSpinner.setSelection(index)
+            } else {
+                statusCallback("未知手势参数：$value（可选 single/double/triple/long_press）")
+            }
         }
 
         when (intent.getStringExtra("auto_action")?.lowercase()) {
