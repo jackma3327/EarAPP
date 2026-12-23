@@ -26,7 +26,6 @@ class MainActivity : Activity() {
     private lateinit var responseView: TextView
     private lateinit var sideSpinner: Spinner
     private lateinit var gestureSpinner: Spinner
-    private lateinit var actionSpinner: Spinner
     private lateinit var knownActionSpinner: Spinner
     private lateinit var transportSpinner: Spinner
     private lateinit var protocolSpinner: Spinner
@@ -46,9 +45,11 @@ class MainActivity : Activity() {
 
     private var rxBuffer = ByteArray(0)
     private var seq = 0
-    private var intentFuncId: Int? = null
     private var permissionDialog: AlertDialog? = null
     private var pendingAction: (() -> Unit)? = null
+    private var pendingVerifyKeyId: Int? = null
+    private var pendingVerifyFuncId: Int? = null
+    private var pendingVerifyAt: Long = 0L
 
     private val statusCallback: (String) -> Unit = { message -> statusView.text = "状态：$message" }
 
@@ -68,7 +69,6 @@ class MainActivity : Activity() {
         responseView = findViewById(R.id.responseView)
         sideSpinner = findViewById(R.id.sideSpinner)
         gestureSpinner = findViewById(R.id.gestureSpinner)
-        actionSpinner = findViewById(R.id.actionSpinner)
         knownActionSpinner = findViewById(R.id.knownActionSpinner)
         transportSpinner = findViewById(R.id.transportSpinner)
         protocolSpinner = findViewById(R.id.protocolSpinner)
@@ -88,7 +88,6 @@ class MainActivity : Activity() {
 
         setupSpinner(sideSpinner, EarSide.entries.map { it.label })
         setupSpinner(gestureSpinner, Gesture.entries.map { it.label })
-        setupSpinner(actionSpinner, KeyAction.entries.map { it.label })
         setupSpinner(knownActionSpinner, knownFuncIds.map { YscocoSppProtocol.funcLabel(it) })
         setupSpinner(transportSpinner, Transport.entries.map { it.label })
         setupSpinner(protocolSpinner, ProtocolMode.entries.map { it.label })
@@ -306,10 +305,16 @@ class MainActivity : Activity() {
                 val table = YscocoSppProtocol.parseKeyTable(frame.payload)
                 if (table.isNotEmpty()) {
                     appendLine("   按键表：\n${YscocoSppProtocol.describeKeyTable(table).trimEnd()}")
-                    statusCallback("已读取耳机按键表（${table.size} 项）")
                     for ((keyId, funcId) in table) {
                         android.util.Log.i(LOG_TAG, "KEYTABLE ${YscocoSppProtocol.keyLabel(keyId)} funcId=$funcId")
                     }
+                    reportVerifyResult(table)
+                }
+            } else if (frame.cmd == YscocoSppProtocol.CMD_SET_KEY) {
+                statusCallback("耳机已应答写入，正在读回校验…")
+                val keyId = pendingVerifyKeyId
+                if (keyId != null) {
+                    window.decorView.postDelayed({ readDeviceKeyTable() }, 700)
                 }
             } else if (frame.cmd == YscocoSppProtocol.CMD_NOTIFY) {
                 val battery = YscocoSppProtocol.parseBattery(frame.payload)
@@ -318,6 +323,31 @@ class MainActivity : Activity() {
                     android.util.Log.i(LOG_TAG, "BATTERY L=${battery.first} R=${battery.second}")
                 }
             }
+        }
+    }
+
+    /** 写入后自动读回校验，明确告诉用户是否真的生效。 */
+    private fun reportVerifyResult(table: Map<Int, Int>) {
+        val keyId = pendingVerifyKeyId
+        val expected = pendingVerifyFuncId
+        val fresh = System.currentTimeMillis() - pendingVerifyAt < 8000
+        pendingVerifyKeyId = null
+        pendingVerifyFuncId = null
+        if (keyId == null || expected == null || !fresh) {
+            statusCallback("已读取耳机按键表（${table.size} 项）")
+            return
+        }
+        val actual = table[keyId]
+        if (actual == expected) {
+            statusCallback(
+                "✅ 写入已生效：${YscocoSppProtocol.keyLabel(keyId)} = " +
+                    "${YscocoSppProtocol.funcLabel(expected)}（funcId=$expected，读回校验一致）"
+            )
+        } else {
+            statusCallback(
+                "❌ 写入未生效：${YscocoSppProtocol.keyLabel(keyId)} 期望 funcId=$expected，" +
+                    "耳机实际为 $actual（${YscocoSppProtocol.funcLabel(actual ?: -1)}）"
+            )
         }
     }
 
@@ -344,10 +374,7 @@ class MainActivity : Activity() {
         intent.getStringExtra("module_id")?.let { moduleIdEdit.setText(it) }
         intent.getStringExtra("msg_id")?.let { msgIdEdit.setText(it) }
         intent.getStringExtra("qcy_cmd")?.let { qcyCmdEdit.setText(it) }
-        intent.getStringExtra("func_id")?.toIntOrNull()?.let {
-            intentFuncId = it
-            funcIdEdit.setText(it.toString())
-        }
+        intent.getStringExtra("func_id")?.toIntOrNull()?.let { funcIdEdit.setText(it.toString()) }
         intent.getStringExtra("payload_hex")?.let { payloadHexEdit.setText(it) }
         intent.getStringExtra("probe_range")?.let { probeRangeEdit.setText(it) }
 
@@ -383,15 +410,25 @@ class MainActivity : Activity() {
             }
         }
 
+        // funcId 覆盖值只在本次自动化动作内有效，绝不残留到后续界面操作
+        val funcIdOverride = intent.getStringExtra("func_id")?.toIntOrNull()
         when (intent.getStringExtra("auto_action")?.lowercase()) {
             "read_keys" -> window.decorView.postDelayed({ ensureReadyThen { readDeviceKeyTable() } }, 1200)
             "discover" -> window.decorView.postDelayed({ ensureReadyThen { discoverBleServices() } }, 1200)
             "probe" -> window.decorView.postDelayed({ ensureReadyThen { probeMsgIds() } }, 1200)
-            "write" -> window.decorView.postDelayed({ ensureReadyThen { writeKeyConfig() } }, 1200)
+            "write" -> window.decorView.postDelayed({ ensureReadyThen { writeKeyConfig(funcIdOverride) } }, 1200)
             "query" -> {
                 val subId = intent.getStringExtra("sub_id")?.toIntOrNull() ?: 0
                 window.decorView.postDelayed({ ensureReadyThen { querySubId(subId) } }, 1200)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent != null) {
+            setIntent(intent)
+            applyIntentAutomation()
         }
     }
 
@@ -538,36 +575,45 @@ class MainActivity : Activity() {
         sendFrame(frame, "查询 subId=0x%02X".format(subId and 0xFF))
     }
 
-    private fun writeKeyConfig() {
+    /**
+     * 写入按键配置。
+     *
+     * [funcIdOverride] 仅供 adb 自动化入口一次性传入；界面按钮永远传 null，
+     * 以「动作」下拉框 / funcId 输入框为准，避免出现「改了选项但写入旧值」的问题。
+     */
+    private fun writeKeyConfig(funcIdOverride: Int? = null) {
         persistInputs()
         val side = EarSide.entries[sideSpinner.selectedItemPosition]
         val gesture = Gesture.entries[gestureSpinner.selectedItemPosition]
+        val funcId = funcIdOverride
+            ?: funcIdEdit.text.toString().trim().toIntOrNull()
+            ?: 0
+        val label = YscocoSppProtocol.funcLabel(funcId)
 
         if (prefs.protocolMode == ProtocolMode.YSCOCO_SPP) {
             val keyId = gesture.yscocoKeyId(side)
-            val funcId = intentFuncId ?: funcIdEdit.text.toString().trim().toIntOrNull() ?: 0
+            prefs.saveYscocoFuncId(side, gesture, funcId)
+            pendingVerifyKeyId = keyId
+            pendingVerifyFuncId = funcId
+            pendingVerifyAt = System.currentTimeMillis()
             val frame = YscocoSppProtocol.setKey(nextSeq(), keyId, funcId)
             statusCallback(
-                "写入按键：${YscocoSppProtocol.keyLabel(keyId)} → " +
-                    "${YscocoSppProtocol.funcLabel(funcId)}（keyId=$keyId, funcId=$funcId）"
+                "写入按键：${YscocoSppProtocol.keyLabel(keyId)} → $label（keyId=$keyId, funcId=$funcId）"
             )
             sendFrame(frame, "设置按键")
             return
         }
 
-        val action = KeyAction.entries[actionSpinner.selectedItemPosition]
-        val mapping = KeyMapping(side, gesture, action)
-        prefs.saveMapping(mapping)
         val custom = WuqiCliProtocol.parseHex(prefs.customPayloadHex)
-        val payload = custom ?: mapping.payload()
+        val payload = custom ?: byteArrayOf(gesture.keyId(side).toByte(), funcId.toByte())
         val packet = when (prefs.protocolMode) {
             ProtocolMode.WUQI_CLI -> WuqiCliProtocol.buildCliMessage(prefs.moduleId, prefs.msgId, payload)
             ProtocolMode.WUQI_PACK -> WuqiCliProtocol.buildPackMessage(payload)
             ProtocolMode.QCY_FRAME -> WuqiCliProtocol.buildQcyFrame(prefs.qcyCmdId, payload)
             ProtocolMode.DIRECT_CHAR -> payload
-            ProtocolMode.YSCOCO_SPP -> YscocoSppProtocol.setKey(nextSeq(), gesture.yscocoKeyId(side), mapping.funcId())
+            ProtocolMode.YSCOCO_SPP -> YscocoSppProtocol.setKey(nextSeq(), gesture.yscocoKeyId(side), funcId)
         }
-        statusCallback("已保存：${side.label}·${gesture.label} → ${action.label}（模式=${prefs.protocolMode.label}）")
+        statusCallback("已保存：${side.label}·${gesture.label} → $label（模式=${prefs.protocolMode.label}）")
         sendFrame(packet, "写入按键配置")
     }
 

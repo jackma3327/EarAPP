@@ -8,8 +8,8 @@
     <string name="btn_write_key">写入耳机按键配置</string>
     <string name="btn_read_key">读取本机配置</string>
     <string name="btn_read_device_keys">读取耳机按键表（cmd 0x27 / sub 0x05）</string>
-    <string name="label_known_action">已知动作（原声协议）</string>
-    <string name="label_func_id">funcId（写入用）</string>
+    <string name="label_known_action">动作（已标定，顺序同原版滚轮）</string>
+    <string name="label_func_id">funcId（写入用，可手动覆盖）</string>
     <string name="btn_discover_ble">读取 BLE 服务（确认写入 UUID）</string>
     <string name="btn_probe">探测 msgID</string>
     <string name="btn_clear_response">清空响应</string>

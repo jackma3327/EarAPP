@@ -73,13 +73,24 @@ class LocalPrefs(context: Context) {
     fun getAction(side: EarSide, gesture: Gesture): KeyAction =
         KeyAction.fromFuncId(prefs.getInt(KeyMapping(side, gesture, KeyAction.DISABLED).key(), 0))
 
+    // ---- 「原声」SPP 协议实际写入耳机的 funcId（与上面的本地媒体按键动作互不干扰） ----
+
+    private fun yscocoKey(side: EarSide, gesture: Gesture): String = "yscoco_${side.name}_${gesture.name}"
+
+    fun saveYscocoFuncId(side: EarSide, gesture: Gesture, funcId: Int) {
+        prefs.edit().putInt(yscocoKey(side, gesture), funcId).apply()
+    }
+
+    fun getYscocoFuncId(side: EarSide, gesture: Gesture): Int =
+        prefs.getInt(yscocoKey(side, gesture), 0)
+
     fun describeMappings(): String = buildString {
         for (side in EarSide.entries) {
             for (gesture in Gesture.entries) {
-                val mapping = KeyMapping(side, gesture, getAction(side, gesture))
+                val funcId = getYscocoFuncId(side, gesture)
                 append(
-                    "${side.label}·${gesture.label} → ${mapping.action.label} " +
-                        "(keyId=${mapping.keyId()}, funcId=${mapping.funcId()})\n"
+                    "${side.label}·${gesture.label} → ${YscocoSppProtocol.funcLabel(funcId)} " +
+                        "(keyId=${gesture.yscocoKeyId(side)}, funcId=$funcId)\n"
                 )
             }
         }
