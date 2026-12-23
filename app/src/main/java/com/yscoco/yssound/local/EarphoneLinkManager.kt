@@ -174,7 +174,11 @@ class EarphoneLinkManager(context: Context) {
                 closeQuietly(socket)
                 return@execute
             } catch (e: IOException) {
-                post(onStatus, "SPP 连接失败（UUID=$sppUuid）：${e.message}")
+                post(
+                    onStatus,
+                    "SPP 连接失败（UUID=$sppUuid）：${e.message}\n" +
+                        "请确认耳机已在系统蓝牙中显示「已连接」，且未被其它 App 占用该串口通道"
+                )
                 closeQuietly(socket)
                 return@execute
             } catch (e: Exception) {

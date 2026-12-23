@@ -4,6 +4,7 @@
     android:layout_height="match_parent"
     android:background="@color/bg_page"
     android:fillViewport="true"
+    android:fitsSystemWindows="true"
     android:scrollbarStyle="outsideOverlay">
 
     <LinearLayout
