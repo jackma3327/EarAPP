@@ -33,6 +33,28 @@
 
 CI 会自动执行 `scripts/verify_manifest.py`，检查合并后的 Manifest 与源码中不存在禁止权限、网络/远控依赖和后台服务组件。
 
+## 签名与覆盖安装（重要）
+
+默认情况下，GitHub Actions 每次运行都会生成**新的 debug 密钥**，因此新 APK 与设备上已安装版本的签名不同，会报：
+
+```
+[INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.yscoco.yssound.local signatures do not match newer version]
+```
+
+两种处理方式：
+
+1. **临时**：先卸载设备上的旧版本再安装（`adb uninstall com.yscoco.yssound.local`），本地保存的按键映射会丢失。
+2. **推荐**：在仓库配置固定签名密钥，之后每次构建都可直接覆盖升级。
+   ```bash
+   keytool -genkeypair -v -keystore earapp.jks -keyalg RSA -keysize 2048 -validity 10000 \
+     -alias earapp -storepass <STORE_PASS> -keypass <KEY_PASS> \
+     -dname "CN=EarAPP, OU=Local, O=Local, L=NA, S=NA, C=CN"
+   base64 -i earapp.jks | pbcopy   # 复制为 KEYSTORE_BASE64
+   ```
+   在 GitHub 仓库 `Settings → Secrets and variables → Actions` 添加四个 Secret：
+   `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
+   工作流会自动解码并注入 `ORG_GRADLE_PROJECT_keystorePath` 等属性，`app/build.gradle.kts` 检测到后 debug/release 均使用该密钥签名。
+
 ## 适配真实耳机
 
 `KeyMapping.buildPacket()` 使用通用 9 字节帧作为占位协议；不同耳机（如杰理 RCSP、伍奇 CLI）的按键配置命令字节不同。请按耳机固件协议替换该函数，并在界面中填入对应的 SPP UUID 或 BLE Service/Characteristic UUID。
