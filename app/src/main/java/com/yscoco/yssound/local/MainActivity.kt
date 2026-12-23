@@ -112,14 +112,13 @@ class MainActivity : Activity() {
         }
 
         actionRefView.text = buildString {
-            append("原版 App 全部动作（14 项）：")
-            append(YscocoSppProtocol.ORIGINAL_ACTIONS.joinToString("、"))
-            append("\n已标定 funcId：")
+            append("本机型每个手势可选动作（已真机标定，顺序同原版滚轮）：\n")
             append(
-                YscocoSppProtocol.KNOWN_FUNC_LABELS.entries
-                    .joinToString("，") { "${it.key}=${it.value}" }
+                YscocoSppProtocol.SUPPORTED_ACTIONS
+                    .joinToString("、") { "${it.second}(${it.first})" }
             )
-            append("；其余动作的 funcId 待标定，可先手动填写 funcId 写入。")
+            append("\n原版 App 另有 6 项本机型不支持：")
+            append(YscocoSppProtocol.ORIGINAL_ACTIONS.drop(8).joinToString("、"))
         }
 
         updateDeviceView()

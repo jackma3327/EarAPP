@@ -130,7 +130,7 @@
             android:id="@+id/funcIdEdit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="funcId（0=无作用，2=上一曲，3=音量减，4=游戏模式）"
+            android:hint="funcId（0=无作用 7=播放/暂停 3=上一曲 4=下一曲 5=音量加 6=音量减 2=语音助手 8=游戏模式）"
             android:inputType="number"
             android:textSize="14sp" />
 

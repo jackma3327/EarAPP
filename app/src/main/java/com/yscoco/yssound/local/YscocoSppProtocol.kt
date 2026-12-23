@@ -112,20 +112,34 @@ object YscocoSppProtocol {
         return (payload[2].toInt() and 0xFF) to (payload[3].toInt() and 0xFF)
     }
 
-    // 已由真机 UI 与按键表交叉确认的 funcId 语义
-    val KNOWN_FUNC_LABELS: Map<Int, String> = mapOf(
+    /**
+     * 已真机标定的 funcId → 动作名。
+     *
+     * 标定方法：在原版「原声」App 中对 8 个手势逐一滚轮走完全部选项并保存，
+     * 同时抓 logcat 的 `xx 22 01 00 03 keyId 01 funcId` 写入帧与界面回读，
+     * 按时间对齐得到。8 个手势得到的 funcId 序列完全一致 ⇒ **funcId 全局统一**。
+     *
+     * 顺序即原版 App 滚轮从上到下的顺序。
+     */
+    val KNOWN_FUNC_LABELS: Map<Int, String> = linkedMapOf(
         0 to "无作用",
-        2 to "上一曲",
-        3 to "音量减",
-        4 to "游戏模式"
+        7 to "播放/暂停",
+        3 to "上一曲",
+        4 to "下一曲",
+        5 to "音量加",
+        6 to "音量减",
+        2 to "语音助手",
+        8 to "游戏模式"
     )
+
+    /** 该机型每个手势实际可选的动作（滚轮顺序），funcId 全局一致。 */
+    val SUPPORTED_ACTIONS: List<Pair<Int, String>> = KNOWN_FUNC_LABELS.entries.map { it.key to it.value }
 
     /**
      * 原版「原声」App 的完整按键动作列表。
      * 来源：air.apk 资源表 `string/function_*` 的简体中文取值（14 项）。
-     * 这些动作在原版 App 中各自对应一个 funcId，其中只有 [KNOWN_FUNC_LABELS] 里的 4 项
-     * 已在真机上完成标定；其余需在原版 App 中逐项保存一次、抓 logcat 的
-     * `xx 22 01 00 03 keyId 01 funcId` 帧来确认。
+     * 本机型（Double Tune-C1 Air）只开放前 8 项，见 [SUPPORTED_ACTIONS]；
+     * 接听、挂断、ANC切换、拍照、功能锁定、回拨在滚轮中不出现。
      */
     val ORIGINAL_ACTIONS: List<String> = listOf(
         "无作用",
