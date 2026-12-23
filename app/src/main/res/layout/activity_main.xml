@@ -2,363 +2,764 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F7FA"
-    android:fillViewport="true">
+    android:background="@color/bg_page"
+    android:fillViewport="true"
+    android:scrollbarStyle="outsideOverlay">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingStart="@dimen/page_padding_h"
+        android:paddingEnd="@dimen/page_padding_h"
+        android:paddingTop="@dimen/page_padding_v"
+        android:paddingBottom="32dp">
 
-        <TextView
+        <!-- ============ 顶部：标题 + 连接状态 ============ -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/title_headset"
-            android:textColor="#111827"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/title_headset"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_title"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/connectionBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_badge_off"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="@string/badge_disconnected"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/statusView"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="#E8F0FE"
+            android:layout_marginTop="@dimen/item_gap"
+            android:background="@drawable/bg_status_info"
             android:padding="12dp"
             android:text="@string/hint_status"
-            android:textColor="#124EA8"
-            android:textSize="14sp" />
+            android:textColor="@color/info"
+            android:textSize="@dimen/text_body" />
 
-        <TextView
-            android:id="@+id/deviceView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="#374151"
-            android:textSize="14sp" />
-
+        <!-- ============ 卡片：耳机 ============ -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding">
 
-            <Button
-                android:id="@+id/selectDeviceButton"
-                android:layout_width="0dp"
+            <TextView
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/btn_select_device" />
+                android:text="@string/section_device"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_section"
+                android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/scanBleButton"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/deviceView"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/btn_scan_ble" />
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:text="@string/device_none"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/text_body" />
+
+            <TextView
+                android:id="@+id/batteryView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/selectDeviceButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_secondary"
+                    android:minHeight="44dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_select_device"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+
+                <Button
+                    android:id="@+id/scanBleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/item_gap_sm"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_secondary"
+                    android:minHeight="44dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_scan_ble"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+            </LinearLayout>
         </LinearLayout>
 
-        <Button
-            android:id="@+id/grantPermissionButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/btn_grant_permission" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="@string/label_side"
-            android:textColor="#111827"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/sideSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/label_gesture"
-            android:textColor="#111827"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/gestureSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/label_known_action"
-            android:textColor="#111827"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/knownActionSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_func_id"
-            android:textColor="#111827" />
-
-        <EditText
-            android:id="@+id/funcIdEdit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="funcId（0=无作用 7=播放/暂停 3=上一曲 4=下一曲 5=音量加 6=音量减 2=语音助手 8=游戏模式）"
-            android:inputType="number"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/actionRefView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="#6B7280"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/label_protocol"
-            android:textColor="#111827"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/protocolSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/label_transport"
-            android:textColor="#111827"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/transportSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/label_spp_uuid"
-            android:textColor="#111827" />
-
-        <EditText
-            android:id="@+id/sppUuidEdit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="00007033-0000-1000-8000-00805F9B34FB"
-            android:inputType="text"
-            android:textSize="14sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_ble_service_uuid"
-            android:textColor="#111827" />
-
-        <EditText
-            android:id="@+id/bleServiceUuidEdit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="00007033-0000-1000-8000-00805F9B34FB"
-            android:inputType="text"
-            android:textSize="14sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_ble_char_uuid"
-            android:textColor="#111827" />
-
-        <EditText
-            android:id="@+id/bleCharUuidEdit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="00001001-0000-1000-8000-00805F9B34FB"
-            android:inputType="text"
-            android:textSize="14sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_ble_notify_uuid"
-            android:textColor="#111827" />
-
-        <EditText
-            android:id="@+id/bleNotifyUuidEdit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="00001002-0000-1000-8000-00805F9B34FB"
-            android:inputType="text"
-            android:textSize="14sp" />
-
+        <!-- ============ 卡片：按键配置（主要操作区） ============ -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_key_config"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_section"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:text="@string/label_side"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
+
+            <com.yscoco.yssound.local.SegmentedSelector
+                android:id="@+id/sideSelector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:text="@string/label_gesture"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
+
+            <com.yscoco.yssound.local.SegmentedSelector
+                android:id="@+id/gestureSelector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:text="@string/label_known_action"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
+
+            <Spinner
+                android:id="@+id/knownActionSpinner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_subtle_panel"
+                android:minHeight="44dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <TextView
+                android:id="@+id/keyCurrentView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:background="@drawable/bg_subtle_panel"
+                android:padding="10dp"
+                android:text="@string/key_current_unknown"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/text_caption" />
+
+            <TextView
+                android:id="@+id/verifyView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:background="@drawable/bg_status_info"
+                android:padding="10dp"
+                android:textColor="@color/info"
+                android:textSize="@dimen/text_caption"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/writeKeyButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:background="@drawable/btn_primary"
+                android:minHeight="48dp"
+                android:stateListAnimator="@null"
+                android:text="@string/btn_write_key"
+                android:textAllCaps="false"
+                android:textColor="@color/text_on_brand"
+                android:textSize="@dimen/text_body"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/readDeviceKeysButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:background="@drawable/btn_secondary"
+                android:minHeight="44dp"
+                android:stateListAnimator="@null"
+                android:text="@string/btn_read_device_keys"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_body" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:text="@string/label_func_id"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
 
             <EditText
-                android:id="@+id/moduleIdEdit"
-                android:layout_width="0dp"
+                android:id="@+id/funcIdEdit"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="moduleID"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_subtle_panel"
+                android:hint="@string/hint_func_id"
+                android:importantForAutofill="no"
                 android:inputType="number"
-                android:textSize="14sp" />
+                android:minHeight="44dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_body" />
 
-            <EditText
-                android:id="@+id/msgIdEdit"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/actionRefView"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:hint="msgID"
-                android:inputType="number"
-                android:textSize="14sp" />
-
-            <EditText
-                android:id="@+id/qcyCmdEdit"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:hint="QCY cmd"
-                android:inputType="number"
-                android:textSize="14sp" />
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_payload_hex"
-            android:textColor="#111827" />
-
-        <EditText
-            android:id="@+id/payloadHexEdit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="留空则使用 [keyId funcId]"
-            android:inputType="text"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/writeKeyButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/btn_write_key" />
-
-        <Button
-            android:id="@+id/readKeyButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/btn_read_key" />
-
-        <Button
-            android:id="@+id/readDeviceKeysButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/btn_read_device_keys" />
-
-        <Button
-            android:id="@+id/discoverBleButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/btn_discover_ble" />
-
+        <!-- ============ 卡片：耳机当前配置总览 ============ -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding">
 
-            <EditText
-                android:id="@+id/probeRangeEdit"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="0-63"
-                android:inputType="text"
-                android:textSize="14sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/section_overview"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_section"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/refreshKeysButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/btn_ghost"
+                    android:minHeight="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_refresh"
+                    android:textAllCaps="false"
+                    android:textColor="@color/brand"
+                    android:textSize="@dimen/text_caption" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/overview_hint"
+                android:textColor="@color/text_tertiary"
+                android:textSize="@dimen/text_caption" />
+
+            <LinearLayout
+                android:id="@+id/keyOverviewContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- ============ 卡片：高级与调试（默认收起） ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding">
+
+            <LinearLayout
+                android:id="@+id/advancedToggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/btn_ghost"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/section_advanced"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_section"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/advancedToggleLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/advanced_expand"
+                    android:textColor="@color/brand"
+                    android:textSize="@dimen/text_caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/advancedPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap_sm"
+                    android:text="@string/advanced_hint"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="@dimen/text_caption" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap"
+                    android:text="@string/label_protocol"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="@dimen/text_caption" />
+
+                <Spinner
+                    android:id="@+id/protocolSpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap"
+                    android:text="@string/label_transport"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="@dimen/text_caption" />
+
+                <Spinner
+                    android:id="@+id/transportSpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp" />
+
+                <Button
+                    android:id="@+id/editAdvancedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap"
+                    android:background="@drawable/btn_secondary"
+                    android:minHeight="44dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_edit_advanced"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+
+                <TextView
+                    android:id="@+id/advancedSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap_sm"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:padding="10dp"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="@dimen/text_caption"
+                    android:typeface="monospace" />
+
+                <!-- 高级字段：供自动化与调试直接读取，不在主流程展示 -->
+                <EditText
+                    android:id="@+id/sppUuidEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap_sm"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="@string/label_spp_uuid"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/bleServiceUuidEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="@string/label_ble_service_uuid"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/bleCharUuidEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="@string/label_ble_char_uuid"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/bleNotifyUuidEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="@string/label_ble_notify_uuid"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/moduleIdEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="moduleID"
+                    android:importantForAutofill="no"
+                    android:inputType="number"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/msgIdEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="msgID"
+                    android:importantForAutofill="no"
+                    android:inputType="number"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/qcyCmdEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="QCY cmd"
+                    android:importantForAutofill="no"
+                    android:inputType="number"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/payloadHexEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="@string/label_payload_hex"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/probeRangeEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="0-63"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/querySubIdEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap"
+                    android:background="@drawable/bg_subtle_panel"
+                    android:hint="@string/hint_sub_id"
+                    android:importantForAutofill="no"
+                    android:inputType="number"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="@dimen/text_caption" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap_sm"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/discoverBleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_secondary"
+                        android:minHeight="44dp"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_discover_ble"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_caption" />
+
+                    <Button
+                        android:id="@+id/queryButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/item_gap_sm"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_secondary"
+                        android:minHeight="44dp"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_query"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_caption" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/probeButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/item_gap_sm"
+                    android:background="@drawable/btn_secondary"
+                    android:minHeight="44dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_probe"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_caption" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ============ 卡片：通信日志 ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/label_response"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_section"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/copyLogButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/btn_ghost"
+                    android:minHeight="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_copy"
+                    android:textAllCaps="false"
+                    android:textColor="@color/brand"
+                    android:textSize="@dimen/text_caption" />
+
+                <Button
+                    android:id="@+id/clearResponseButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/btn_ghost"
+                    android:minHeight="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_clear_response"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="@dimen/text_caption" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/responseView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:background="@drawable/bg_subtle_panel"
+                android:minHeight="96dp"
+                android:padding="12dp"
+                android:text="@string/log_empty"
+                android:textColor="@color/text_secondary"
+                android:textIsSelectable="true"
+                android:textSize="@dimen/text_caption"
+                android:typeface="monospace" />
+        </LinearLayout>
+
+        <!-- ============ 卡片：设置 ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_settings"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_section"
+                android:textStyle="bold" />
+
+            <CheckBox
+                android:id="@+id/localListenerCheck"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:minHeight="44dp"
+                android:text="@string/label_local_listener"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/text_body" />
 
             <Button
-                android:id="@+id/probeButton"
-                android:layout_width="0dp"
+                android:id="@+id/readKeyButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/btn_probe" />
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:background="@drawable/btn_secondary"
+                android:minHeight="44dp"
+                android:stateListAnimator="@null"
+                android:text="@string/btn_read_key"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_body" />
+
+            <Button
+                android:id="@+id/grantPermissionButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/item_gap_sm"
+                android:background="@drawable/btn_secondary"
+                android:minHeight="44dp"
+                android:stateListAnimator="@null"
+                android:text="@string/btn_grant_permission"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_body" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/label_response"
-            android:textColor="#111827"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/responseView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="#F3F4F6"
-            android:minHeight="80dp"
-            android:padding="10dp"
-            android:textColor="#111827"
-            android:textIsSelectable="true"
-            android:textSize="12sp"
-            android:typeface="monospace" />
-
-        <Button
-            android:id="@+id/clearResponseButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/btn_clear_response" />
-
-        <CheckBox
-            android:id="@+id/localListenerCheck"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/label_local_listener" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="@dimen/card_gap"
             android:text="@string/info_offline"
-            android:textColor="#6B7280"
-            android:textSize="12sp" />
+            android:textColor="@color/text_tertiary"
+            android:textSize="@dimen/text_caption" />
     </LinearLayout>
 </ScrollView>

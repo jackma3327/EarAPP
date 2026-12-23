@@ -2,28 +2,89 @@
     <string name="app_name">原声·本地版</string>
     <string name="title_headset">耳机连接与按键设置</string>
     <string name="hint_status">状态：等待操作</string>
+
+    <!-- 连接状态 -->
+    <string name="badge_connected">已连接</string>
+    <string name="badge_disconnected">未连接</string>
+    <string name="badge_bt_off">蓝牙未开启</string>
+
+    <!-- 区块标题 -->
+    <string name="section_device">耳机</string>
+    <string name="section_key_config">按键配置</string>
+    <string name="section_overview">耳机当前配置</string>
+    <string name="section_advanced">高级与调试</string>
+    <string name="section_settings">设置</string>
+
+    <!-- 设备 -->
+    <string name="device_none">尚未选择耳机，请先点击「选择已配对耳机」</string>
+    <string name="device_selected">%1$s\n%2$s</string>
+    <string name="battery_format">电量：左 %1$d%% · 右 %2$d%%</string>
     <string name="btn_select_device">选择已配对耳机</string>
-    <string name="btn_scan_ble">扫描附近 BLE 耳机</string>
-    <string name="btn_grant_permission">申请蓝牙 / 附近设备权限</string>
-    <string name="btn_write_key">写入耳机按键配置</string>
-    <string name="btn_read_key">读取本机配置</string>
-    <string name="btn_read_device_keys">读取耳机按键表（cmd 0x27 / sub 0x05）</string>
-    <string name="label_known_action">动作（已标定，顺序同原版滚轮）</string>
-    <string name="label_func_id">funcId（写入用，可手动覆盖）</string>
-    <string name="btn_discover_ble">读取 BLE 服务（确认写入 UUID）</string>
-    <string name="btn_probe">探测 msgID</string>
-    <string name="btn_clear_response">清空响应</string>
+    <string name="btn_scan_ble">扫描附近耳机</string>
+
+    <!-- 按键配置 -->
     <string name="label_side">耳机侧</string>
     <string name="label_gesture">按键手势</string>
-    <string name="label_action">映射动作</string>
+    <string name="label_known_action">动作（已标定，顺序同原版滚轮）</string>
+    <string name="label_func_id">funcId（高级：可手动覆盖）</string>
+    <string name="hint_func_id">留空或与所选动作一致</string>
+    <string name="key_current_unknown">当前耳机值：未知，点击「读取耳机按键表」获取</string>
+    <string name="key_current_format">当前耳机值：%1$s（funcId=%2$d）</string>
+    <string name="btn_write_key">写入耳机</string>
+    <string name="btn_read_device_keys">读取耳机按键表</string>
+    <string name="btn_refresh">刷新</string>
+    <string name="overview_hint">点击任意一项可查看详情并直接修改</string>
+
+    <!-- 写入确认 / 结果 -->
+    <string name="confirm_write_title">确认写入按键配置</string>
+    <string name="confirm_write_message">将把「%1$s」改为「%2$s」。\n\n当前耳机值：%3$s\n\n写入后会自动读回校验。</string>
+    <string name="confirm_write_unknown">未读取</string>
+    <string name="confirm_write_unknown_note">尚未读取耳机当前值，建议先点「读取耳机按键表」。</string>
+    <string name="btn_confirm">确认写入</string>
+    <string name="btn_cancel">取消</string>
+    <string name="btn_close">关闭</string>
+    <string name="verify_ok">写入已生效：%1$s = %2$s（funcId=%3$d）</string>
+    <string name="verify_fail">写入未生效：%1$s 期望 funcId=%2$d，耳机实际为 %3$s</string>
+
+    <!-- 详情弹窗 -->
+    <string name="detail_title">%1$s</string>
+    <string name="detail_body">keyId：%1$d\n当前动作：%2$s（funcId=%3$d）\n\n可选动作：</string>
+    <string name="detail_pick">选择要写入的动作</string>
+
+    <!-- 高级 -->
+    <string name="advanced_expand">展开</string>
+    <string name="advanced_collapse">收起</string>
+    <string name="advanced_hint">以下参数用于兼容其它机型与协议调试，日常使用无需改动。</string>
+    <string name="btn_edit_advanced">编辑通道与协议参数</string>
     <string name="label_protocol">协议模式</string>
     <string name="label_transport">通信方式</string>
-    <string name="label_spp_uuid">SPP UUID（伍奇 CLI：00007033-…）</string>
+    <string name="label_spp_uuid">SPP UUID</string>
     <string name="label_ble_service_uuid">BLE Service UUID</string>
     <string name="label_ble_char_uuid">BLE 写入特征 UUID</string>
     <string name="label_ble_notify_uuid">BLE 通知特征 UUID</string>
     <string name="label_payload_hex">自定义负载（十六进制，留空则用 [keyId funcId]）</string>
-    <string name="label_response">耳机响应</string>
+    <string name="hint_sub_id">查询 subId（0~255）</string>
+    <string name="btn_query">查询 subId</string>
+    <string name="btn_discover_ble">读取 BLE 服务</string>
+    <string name="btn_probe">探测 msgID</string>
+    <string name="dialog_advanced_title">编辑通道与协议参数</string>
+    <string name="dialog_advanced_invalid">参数格式有误：%1$s</string>
+    <string name="btn_save">保存</string>
+
+    <!-- 日志 -->
+    <string name="label_response">通信日志</string>
+    <string name="log_empty">暂无通信记录</string>
+    <string name="btn_copy">复制</string>
+    <string name="btn_clear_response">清空</string>
+    <string name="toast_copied">日志已复制到剪贴板</string>
+    <string name="toast_log_empty">暂无日志可复制</string>
+    <string name="toast_cleared">日志已清空</string>
+
+    <!-- 设置 -->
     <string name="label_local_listener">启用本地媒体按键监听</string>
+    <string name="btn_read_key">查看本机已保存的写入记录</string>
+    <string name="btn_grant_permission">申请蓝牙 / 附近设备权限</string>
+
+    <!-- 说明 -->
     <string name="info_offline">本版本为纯本地构建：无服务器、无远控、无推送、无统计、无网络权限。仅申请蓝牙/附近设备权限（Android 11 及以下为位置信息）用于连接耳机。按键协议帧取自 air.apk 真机抓包还原的「原声」SPP 私有协议。</string>
 </resources>
