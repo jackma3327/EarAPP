@@ -150,3 +150,38 @@ D0 D2 C5 C2 | version(1) | packLen(2) | type(1) | frameControl(1) | sn(2) | hec(
 - `AppCLIMsgID`（含 `APP_CLI_MSGID_SET_CUSTOMIZED_KEY`、`APP_CLI_MSGID_GET_CUSTOMIZED_KEY`、`APP_CLI_MSG_ID_GET_TOUCH_KEY_INFO`）在 SDK 中**只有枚举名、没有数值**，实际 msgID/moduleID 由加密业务代码传入，静态不可见。
 - 因此本工程实现了 4 种协议模式（伍奇 CLI / 伍奇 Pack / QCY 帧 / 直写特征）、可编辑的 moduleID、msgID、QCY cmd、自定义十六进制负载，以及**「探测 msgID」**功能：按范围逐个发送空负载 CLI 帧并解析/展示耳机响应，用于在真机上确定正确的命令号。
 - 响应解析支持 CLI（`23 23 …`）、Pack（`D0 D2 C5 C2 …`）、QCY（`FF len cmd plen …`）三种帧，并在界面「耳机响应」区域显示解析结果。
+
+## 7. 真机抓到的「原声」SPP 私有协议（本工程已按此实现）
+
+来源：在设备 2308CPXD0C 上运行原版 `air.apk`，连接 `Double Tune-C1 Air`，进入「按键设置」修改并保存一次按键映射，
+同时用 `adb logcat` 抓取 `SDKUtils`（`com.yscoco.yssound.other.sdk.SDKUtils$11.onWriteData / onReceiveData`）打印的原始帧。
+共捕获 36 条事件、25 条数据帧，**全部帧长度自洽**。
+
+### 7.1 帧结构
+```
+[seq(1)] [cmd(1)] [dir(1)] [flags=0x00(1)] [len(1)] [payload(len)]
+```
+- `dir`：`0x01` = App→耳机，`0x02` = 耳机→App，`0x03` = 耳机主动通知
+- `seq`：按方向递增的序号（观测到 0x00–0x0F 循环）
+- `cmd`：`0x27` 查询/数据、`0x22` 设置按键、`0x28` 通知（电量）
+
+### 7.2 关键命令（实测字节）
+| 作用 | 方向 | 帧（示例） |
+|---|---|---|
+| 读取按键表 | TX | `07 27 01 00 02 05 00` |
+| 按键表响应 | RX | `09 27 02 00 1A 05 18 (keyId 01 funcId)×8` |
+| 设置按键 | TX | `0D 22 01 00 03 01 01 00`（keyId=1, funcId=0） |
+| 设置回显 | RX | `0F 22 02 00 03 01 01 00` |
+| 电量通知 | RX | `08 28 03 00 04 01 02 5B 5B`（左 91% / 右 91%） |
+| 请求全量数据 | TX | `00 27 01 00 02 FF 00` |
+
+### 7.3 按键表与语义
+- `keyId`：左耳 单击=1、双击=2、三击=3、长按=4；右耳 单击=5、双击=6、三击=7、长按=8
+- 每项 3 字节：`keyId, 0x01, funcId`
+- 已由原 App UI 与按键表交叉确认：`funcId 0=无作用`、`2=上一曲`、`3=音量减`、`4=游戏模式`
+- 右耳（keyId 5–8）当前值 `6,5,8,2`，其 funcId 语义尚未标定（需在原 App 右耳页逐项对照）
+
+### 7.4 与伍奇协议的关系
+本机实测该耳机对伍奇 CLI（`23 23 … 40 40`）、伍奇 Pack（`D0 D2 C5 C2 …`）、QCY 帧（`FF len cmd plen …`）**全部无响应**，
+且 SDP 只声明 `00001101`(SPP)/`0000110b`/`0000110e`(AVRCP)/`0000111e`(HFP)，未声明 `00007033`。
+结论：该耳机使用「原声」自研 SPP 协议（本节），而非伍奇 CLI；伍奇实现保留为其它机型的兼容模式。
