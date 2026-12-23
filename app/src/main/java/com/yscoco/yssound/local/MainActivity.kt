@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
     private var rxBuffer = ByteArray(0)
     private var seq = 0
+    private var intentFuncId: Int? = null
 
     private val statusCallback: (String) -> Unit = { message -> statusView.text = "状态：$message" }
 
@@ -190,7 +191,10 @@ class MainActivity : Activity() {
         intent.getStringExtra("module_id")?.let { moduleIdEdit.setText(it) }
         intent.getStringExtra("msg_id")?.let { msgIdEdit.setText(it) }
         intent.getStringExtra("qcy_cmd")?.let { qcyCmdEdit.setText(it) }
-        intent.getStringExtra("func_id")?.let { funcIdEdit.setText(it) }
+        intent.getStringExtra("func_id")?.toIntOrNull()?.let {
+            intentFuncId = it
+            funcIdEdit.setText(it.toString())
+        }
         intent.getStringExtra("payload_hex")?.let { payloadHexEdit.setText(it) }
         intent.getStringExtra("probe_range")?.let { probeRangeEdit.setText(it) }
 
@@ -360,7 +364,7 @@ class MainActivity : Activity() {
 
         if (prefs.protocolMode == ProtocolMode.YSCOCO_SPP) {
             val keyId = gesture.yscocoKeyId(side)
-            val funcId = funcIdEdit.text.toString().trim().toIntOrNull() ?: 0
+            val funcId = intentFuncId ?: funcIdEdit.text.toString().trim().toIntOrNull() ?: 0
             val frame = YscocoSppProtocol.setKey(nextSeq(), keyId, funcId)
             statusCallback(
                 "写入按键：${YscocoSppProtocol.keyLabel(keyId)} → " +
