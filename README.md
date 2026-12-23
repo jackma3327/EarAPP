@@ -1,0 +1,42 @@
+# 原声·本地版（yssound-local-lite）
+
+基于对 `air.apk`（原声 v2.0.0，`com.yscoco.yssound`）的逆向分析重建的**纯本地、无远控、无权限申请弹窗**的耳机连接与按键修改工程。
+
+> 完整逆向证据、冲突点与替代方案见 [ANALYSIS.md](ANALYSIS.md)；REA 证据台账（Evidence ID 与关键观测）见 [evidence/rea-evidence-summary.json](evidence/rea-evidence-summary.json)。
+
+## 包含什么
+
+- 耳机连接：已配对经典蓝牙 SPP 连接 + 附近 BLE GATT 扫描/连接
+- 耳机按键修改：左/右耳 × 单击/双击/三击/长按 → 本地动作映射，持久化到本机并写入耳机
+- 本地媒体按键监听（无任何权限）
+- **不包含**：INTERNET 及任何网络权限、远端服务器地址、远端指令、推送/统计/AI 云服务、Service/Provider、第三方 SDK、权限申请弹窗与 `requestPermissions` 调用
+
+## 两种构建风味
+
+| 风味 | 权限声明 | 耳机连接/按键写入 | 适用场景 |
+|---|---|---|---|
+| `local`（推荐） | 仅 6 项最小蓝牙相关权限 | 完整支持 | 真正可用；Android 12+ 系统蓝牙授权弹窗不可避免 |
+| `zeroPermission` | 0 项 | 不支持（仅本地媒体按键监听） | 严格零权限验证 / 冲突边界演示 |
+
+## 本地构建
+
+```bash
+./gradlew assembleDebug
+# 产物：
+# app/build/outputs/apk/local/debug/app-local-debug.apk
+# app/build/outputs/apk/zeroPermission/debug/app-zeroPermission-debug.apk
+```
+
+## GitHub Actions 构建
+
+将该目录作为独立仓库推送到 GitHub 即可（已包含 `gradlew`、`gradle-wrapper.jar`、`.github/workflows/build-apk.yml`）。在 Actions 页面下载 `yssound-local-apks` 产物即可安装。
+
+CI 会自动执行 `scripts/verify_manifest.py`，检查合并后的 Manifest 与源码中不存在禁止权限、网络/远控依赖和后台服务组件。
+
+## 适配真实耳机
+
+`KeyMapping.buildPacket()` 使用通用 9 字节帧作为占位协议；不同耳机（如杰理 RCSP、伍奇 CLI）的按键配置命令字节不同。请按耳机固件协议替换该函数，并在界面中填入对应的 SPP UUID 或 BLE Service/Characteristic UUID。
+
+## 说明
+
+本工程不覆盖原始 `air.apk`；重建原因是原 APK 业务代码被百度加固加密，无法在保持原功能的前提下对原包做精确裁剪。

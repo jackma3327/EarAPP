@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      严格零权限风味：不声明任何 uses-permission。
+      仅提供本地媒体按键监听与本地按键映射偏好设置；
+      无法扫描/连接耳机，也无法向耳机写入按键配置（详见 ANALYSIS.md 冲突矩阵）。
+    -->
+</manifest>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      零网络、零远控、零第三方 SDK：
+      - 不声明 INTERNET / ACCESS_NETWORK_STATE / ACCESS_WIFI_STATE
+      - 不声明 CAMERA / RECORD_AUDIO / READ_PHONE_STATE / LOCATION(长期)
+      - 不声明 POST_NOTIFICATIONS / REQUEST_INSTALL_PACKAGES / SYSTEM_ALERT_WINDOW
+      - 不声明 RECEIVE_BOOT_COMPLETED / FOREGROUND_SERVICE / 厂商推送权限
+      - 不包含任何 Service / Remote Control / Push Receiver / InitProvider
+      蓝牙相关权限仅由 local 风味按最小必要原则声明；zeroPermission 风味完全不声明。
+    -->
+    <application
+        android:allowBackup="false"
+        android:icon="@android:drawable/ic_media_audio"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.YsLocal"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 纯本地媒体按键监听，不申请任何权限；见 HeadsetButtonReceiver.kt -->
+        <receiver
+            android:name=".HeadsetButtonReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

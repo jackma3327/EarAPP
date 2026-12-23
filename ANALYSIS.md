@@ -1,0 +1,103 @@
+# air.apk 逆向分析与权限/远控移除冲突说明
+
+## 0. REA（reverse-engineer-anything）证据台账
+
+本次分析使用 REA CLI（`rea@6.5.0`）执行，目标为 `air.apk`，SHA-256 `56f127b5a9b4d101d538ec1f452a55485ada7f48bedc98a2099f4530c606f0f0`。
+
+| REA 操作 | Evidence ID | 结论（observed / inferred） |
+|---|---|---|
+| `identify-flutter-build` | `ev_1b1e129e72ad7f3039269003740c0cfb4c264ed0913af7b44c49850404dc97ae` | `flutter_detected=false`，coverage=complete（纯原生 Android 应用） |
+| `inspect-artifact` | `ev_6aee2028a0945c856e4b501996341e64bd92bca2cb47a6fb41a552d60568db72` | 归档清单完整、完整性校验通过（`hash_status=verified`，无 integrity_contradictions） |
+| `inventory_artifact`（子步骤） | `ev_cc26ca36fe3707fa5209e8c4422339d174c1e2a3f1c098d000d3d6940c6f2c82` | 5391 节点 / 5668 出现 / 5667 边 |
+| `project-android-application-graph` | `ev_9f547d361f7748c6b2b3eb563816743d45606898052859acc6c858cb69c3c7b4` | 1 个 Manifest、1 个 `resources.arsc`、**17 个 DEX**（8 个 `classes*.dex` + 9 个 `assets/baiduprotect*.dex`）、**187 个原生库**、20 个 JS 资源、签名 `META-INF/YS.RSA`；运行族 `dalvik-art / javascript / native`；3179 个 JNI 桥接候选（路径推断，非解码声明） |
+
+REA 明确给出的限制（与本报告结论一致）：**Manifest、资源、签名与字节码语义需要专用 Android provider（JADX）**，当前本机缺少 JDK，`REA_JADX_MCP_JAR` 无法启用，因此 `inspect_android_package` / `search_android_classes` 返回 `capability_unavailable`；第 1–3 节的 Manifest 与 DEX 结论来自本机 AXML/DEX 只读解析，并标注了「加密业务 DEX 不可见」的边界。
+
+## 1. 目标 APK 身份
+
+| 项目 | 观测值 | 来源 |
+|---|---|---|
+| 应用名称 | 原声（Original Sound） | 小米应用商店 / Google Play |
+| 包名 | `com.yscoco.yssound` | `AndroidManifest.xml`（AXML 解析） |
+| 版本 | `2.0.0`（versionName），AGP `8.13.0` | Manifest + `META-INF/com/android/build/gradle/app-metadata.properties` |
+| 开发商 | 深圳市原上科技技术有限公司 | 应用商店页面 |
+| 构建 Git 修订 | `37c1c6a199a4e5dbc1a4e7c79f9dc2c049bc2163` | `META-INF/version-control-info.textproto` |
+| 加固 | 百度加固（Baidu AppProtect） | `com.sagittarius.v6.StubApplication`、`libbaiduprotect.so`、`assets/baiduprotect1..8.jar` |
+| 大小 | 337 MB，8 个 `classes*.dex`，arm64 + armeabi-v7a | APK 条目清单 |
+
+**关键事实：可获取的项目代码范围有限。** 本 APK 的业务代码（Activity / Service / 远控与权限逻辑）被百度加固加密存放在 `assets/baiduprotect1..8.jar`（文件头 `32 0A ...`，非标准 ZIP/DEX），运行时由 `libbaiduprotect.so` 解密加载；公开代码仓库中未检索到 `com.yscoco.yssound` 的源码。因此本次分析基于可直接读取的：Manifest、未加固的壳与第三方 SDK DEX、资源表、assets 配置、原生库符号及公开应用描述。
+
+## 2. 权限声明与校验/弹窗相关证据
+
+Manifest 共声明 **47 项 `uses-permission`**，其中与本次目标冲突或属于过度申请的有：
+
+- 蓝牙类：`BLUETOOTH`、`BLUETOOTH_ADMIN`、`BLUETOOTH_SCAN`、`BLUETOOTH_CONNECT`
+- 网络类：`INTERNET`、`ACCESS_NETWORK_STATE`、`ACCESS_WIFI_STATE`、`CHANGE_NETWORK_STATE`、`CHANGE_WIFI_STATE`
+- 隐私/系统类：`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`CAMERA`、`RECORD_AUDIO`、`READ_PHONE_STATE`、`POST_NOTIFICATIONS`、`REQUEST_INSTALL_PACKAGES`、`SYSTEM_ALERT_WINDOW`、`GET_TASKS`、`RECEIVE_BOOT_COMPLETED`、`FOREGROUND_SERVICE*`、`READ/WRITE_EXTERNAL_STORAGE`
+- 厂商推送与统计类：小米 / 华为 / OPPO / vivo / 荣耀 / Firebase / Umeng / Bugly 相关权限
+
+可见 DEX 中还存在 `Lorg/wuqi/android/core/bluetooth/BluetoothUtil$BluetoothPermission;` 等蓝牙权限校验类，以及应用商店明确提示「蓝牙权限：确保 APP 已获取发现附近蓝牙设备、连接到已配对的蓝牙设备，安卓需额外开启定位权限」——说明运行时存在权限申请与校验流程（位于加密业务 DEX 中，无法直接逐行定位）。
+
+## 3. 远控与远程服务器连接证据
+
+### 3.1 硬编码远端地址（可见 DEX 字符串）
+- `http://10.38.162.35:9085`：硬编码内网服务器地址
+- `https://yumao.puata.info/cc_info`：外部配置下发端点
+- 170+ 第三方网络端点：Umeng（`msg.umengcloud.com`、`ulogs.umeng.com`…）、Bugly（`android.bugly.qq.com`）、百度地图（`api.map.baidu.com`）、讯飞星火（`SparkChain`）、Azure Speech（`cognitiveservices.azure.com`）、Agora RTC、Firebase、各厂商推送服务
+
+### 3.2 未加密 H5 资源中的实时远端通道（可读源码级证据）
+`assets/ui/aidemo/assets/index-BhQYyNAs.js`（未加密，44 KB）内置多套环境切换的服务器地址与鉴权逻辑：
+
+- 语音代理 WebSocket：`wss://voice-proxy-online.derror.com/xiaozhi/v1/`、`wss://voice-proxy-sandbox.derror.com/xiaozhi/v1/`、`wss://voice-proxy-dev.derror.com/xiaozhi/v1/`、`ws://dev1.derror.com:8109/xiaozhi/v1/`、`ws://127.0.0.1:8109/xiaozhi/v1/`
+- 设备 REST API：`https://device-api-online.derror.com/api`、`https://device-api-sandbox.derror.com/api`
+- 鉴权与远端接口：`/api/translator/auth/token`、`/api/translator/audio/speak`、`/api/translator/language/options`、`/api/translator/scenario/generate`、`/api/translator/scenario/sentence/evaluate`、`/api/translator/word/detail`，请求头使用 `Authorization: Bearer`，本地持久化 `access_token`
+- 华为 GRS 路由服务（`assets/grs_sdk_server_config.json`）：`https://grs.dbankcloud.com`、`.cn`、`.asia`、`.eu`、`grs.platform.dbankcloud.ru`
+
+这属于典型的**远端指令 / 服务器通信链路**（语音实时通道 + 设备云 API + token 鉴权），在修改版中需整体移除。
+
+### 3.3 Manifest 中的远端/后台组件（节选）
+- 推送与下发：`com.umeng.message.component.*`、`com.xiaomi.push.service.XMPushService`、`com.huawei.hms.support.api.push.service.HmsMsgService`、`com.vivo.push.sdk.service.CommandClientService`、`com.google.firebase.messaging.FirebaseMessagingService`、`org.android.agoo.*`
+- 远端 AI/音频服务：`com.yscoco.ai.service.AIChatBgService`、`AiCallRecordService`、`DeviceRecordLiveService`、`MultimodalAIChatBgService`、`FreeTalkBgService`、`CallTransFloatWindowService`、`FloatingWindowService`
+- 其他：`com.baidu.location.f`（`:remote` 进程）、`io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenSharingService`
+
+### 3.4 对应原生库（lib/arm64-v8a）
+`libagora-rtc-sdk.so`（28 MB）、`libBaiduMapSDK_map_v9_0_0.so`（18 MB）、`libMicrosoft.CognitiveServices.Speech.core.so`（8.3 MB）、`libSparkChain.so`（6.2 MB）、`libAIKIT.so`（3.5 MB）、`libBugly_Native.so`、`libkey_jni.so`（`com.yscoco.ai.constant.Key`：AppId / AppSecret / ServiceKey）、`libbaiduprotect.so`。
+
+### 3.5 耳机连接与按键修改证据（必须保留）
+- `org.wuqi.android.core.bluetooth.*`：BLE / SPP 扫描、连接、通信框架（`BLEManager`、`SPPManager`、`BluetoothModeBle`、`BluetoothModeSpp`、`ProtocolUtils`）
+- `libjl_bluetooth.so`、`libjl_auth.so`、`libjl_ota_auth.so`（`com.jieli.jl_bt_ota`）：杰理蓝牙/OTA 协议栈
+- Manifest Activity：`KeySettingActivity`、`SleepKeySettingActivity`、`DeviceActivity`、`SearchActivity`、`TypeCEarbudsDeviceActivity`、`HomeActivity`
+- 应用公开说明：单击/双击/三击/长按 → 暂停播放、关闭、上一首等按键自定义；需通过手机与耳机间的蓝牙链路把配置写入耳机。
+
+## 4. 冲突点、影响范围与最小可行替代方案
+
+### 冲突 1（硬冲突）：移除全部蓝牙权限 vs 保留耳机连接与按键写入
+- **冲突点**：Android 12（API 31）起，`BluetoothAdapter.getBondedDevices()`、`BluetoothDevice.createRfcommSocketToServiceRecord()`、`connectGatt()`、BLE 扫描均强制要求 `BLUETOOTH_CONNECT` / `BLUETOOTH_SCAN` 运行时权限；Android 6–11 的 BLE 扫描还需要 `ACCESS_FINE_LOCATION`。Manifest 中删除这些权限后，连接 API 直接抛出 `SecurityException`，无法发现、配对或连接耳机，更无法向耳机写入按键配置。
+- **影响范围**：`local` 风味下耳机搜索、连接、电量/降噪/EQ/按键写入全部失效；仅系统媒体按键广播（如 `KEYCODE_HEADSETHOOK`）可在无任何蓝牙权限时接收，但**它只能感知按键事件，不能改写耳机内部按键映射**。
+- **最小可行替代方案**：
+  1. 移除全部非蓝牙权限（网络、定位长期、相机、麦克风、电话、存储、通知、安装、悬浮窗、开机自启、厂商推送等），并删除所有 `requestPermissions` / 自定义权限弹窗 / 权限提示校验逻辑；
+  2. 仅保留 6 项最小蓝牙权限（`BLUETOOTH`、`BLUETOOTH_ADMIN`、`BLUETOOTH_SCAN`、`BLUETOOTH_CONNECT`，以及 `maxSdkVersion=30` 的 `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`）；
+  3. Android 12+ 的蓝牙授权弹窗由**操作系统在调用蓝牙 API 时弹出**，任何第三方应用都无法绕过且不弹窗——这是平台安全边界，不是代码可移除项；
+  4. 若必须「0 项权限声明」，使用 `zeroPermission` 风味：完全无权限、无蓝牙连接、无耳机按键写入，仅保留本地媒体按键监听与本地映射偏好，不能替代原功能。
+
+### 冲突 2：移除 `INTERNET` 与网络依赖 vs 原应用的云/AI 功能
+- **冲突点**：原应用的 AI 录音转写、会议纪要、全场景翻译、AI 智能体、OTA 远端升级、账号登录均依赖网络与远端服务。
+- **影响范围**：按本次目标，这些功能必须整体移除，不影响耳机本地连接与按键修改。
+- **替代方案**：仅保留离线本地能力（SharedPreferences 保存按键映射、本地媒体按键监听、本地蓝牙写入），UI 与代码无任何网络调用。
+
+### 冲突 3：加固业务 DEX 无法做「精确外科手术式」裁剪
+- **冲突点**：真实业务代码加密于 `assets/baiduprotect*.jar`，无法在不解固的前提下逐行删除权限弹窗/远控指令并重新签名原 APK；仅删 Manifest 权限会同时破坏蓝牙与启动流程，且远控代码仍留在加密包内。
+- **影响范围**：无法基于原 APK 产出「仅删除权限和远控」的可用修改版。
+- **最小可行替代方案**：本目录提供**干净重建的本地版工程**（`yssound-local-lite`）：
+  - 零网络/零远控/零第三方 SDK/零 Service/Provider；
+  - 保留耳机连接（SPP + BLE GATT）与按键配置写入主流程；
+  - 提供通用按键配置帧与可配置 UUID（杰理/伍奇私有协议字节需按具体耳机固件替换 `KeyMapping.buildPacket()`）；
+  - 通过 GitHub Actions 直接构建出可安装 APK。
+
+## 5. 交付物与构建
+
+- 目录：`yssound-local-lite/`（不覆盖原 `air.apk`）
+- 风味：
+  - `local`：仅最小蓝牙权限 + 完整耳机连接/按键写入流程（**推荐**）
+  - `zeroPermission`：严格零权限，仅本地媒体按键监听（用于验证冲突边界）
+- CI：`.github/workflows/build-apk.yml` 在 push 时构建两个 APK 并运行 `scripts/verify_manifest.py` 守卫，确保无禁止权限、无网络/远控代码与组件。

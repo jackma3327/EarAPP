@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.YsLocal" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="colorPrimary">#1B6EF3</item>
+        <item name="colorPrimaryDark">#124EA8</item>
+        <item name="colorAccent">#1B6EF3</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

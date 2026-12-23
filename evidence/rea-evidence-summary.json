@@ -1,0 +1,128 @@
+{
+  "tool": "rea@6.5.0 (reverse-engineer-anything)",
+  "target": {
+    "path": "/Users/nitai/Documents/REA-Code/air.apk",
+    "sha256": "56f127b5a9b4d101d538ec1f452a55485ada7f48bedc98a2099f4530c606f0f0",
+    "bytes": 338976435
+  },
+  "evidence": [
+    {
+      "operation": "identify_flutter_build",
+      "evidence_id": "ev_1b1e129e72ad7f3039269003740c0cfb4c264ed0913af7b44c49850404dc97ae",
+      "result": {
+        "flutter_detected": false,
+        "coverage": "complete"
+      }
+    },
+    {
+      "operation": "inspect_artifact",
+      "evidence_id": "ev_6aee2028a0945c856e4b501996341e64bd92bca2cb47a6fb41a552d60568db72",
+      "result": {
+        "operation": "inspect_artifact",
+        "confidence": "observed",
+        "coverage": {
+          "status": "complete-within-substeps",
+          "substeps_completed": 1,
+          "observations_retained": 1,
+          "observations_omitted": 0,
+          "hypotheses_retained": 0,
+          "hypotheses_omitted": 0,
+          "unexplored_branches_retained": 0,
+          "unexplored_branches_omitted": 0,
+          "next_probes_retained": 0,
+          "next_probes_omitted": 0
+        }
+      }
+    },
+    {
+      "operation": "inventory_artifact",
+      "evidence_id": "ev_cc26ca36fe3707fa5209e8c4422339d174c1e2a3f1c098d000d3d6940c6f2c82",
+      "result": {
+        "node_count": 5391,
+        "occurrence_count": 5668,
+        "edge_count": 5667,
+        "integrity_contradictions": [],
+        "coverage": {
+          "scope": "container-entries",
+          "status": "complete"
+        }
+      }
+    },
+    {
+      "operation": "project_android_application_graph",
+      "evidence_id": "ev_9f547d361f7748c6b2b3eb563816743d45606898052859acc6c858cb69c3c7b4",
+      "confidence": "inferred",
+      "result": {
+        "dex_count": 17,
+        "dex_paths": [
+          "assets/baiduprotect-sec.dex",
+          "assets/baiduprotect1.i.dex",
+          "assets/baiduprotect2.i.dex",
+          "assets/baiduprotect3.i.dex",
+          "assets/baiduprotect4.i.dex",
+          "assets/baiduprotect5.i.dex",
+          "assets/baiduprotect6.i.dex",
+          "assets/baiduprotect7.i.dex",
+          "assets/baiduprotect8.i.dex",
+          "classes.dex",
+          "classes2.dex",
+          "classes3.dex",
+          "classes4.dex",
+          "classes5.dex",
+          "classes6.dex",
+          "classes7.dex",
+          "classes8.dex"
+        ],
+        "native_library_count": 187,
+        "javascript_asset_count": 20,
+        "signing": [
+          "META-INF/MANIFEST.MF",
+          "META-INF/YS.RSA",
+          "META-INF/YS.SF"
+        ],
+        "runtime_families": [
+          "dalvik-art",
+          "javascript",
+          "native"
+        ],
+        "bridge_candidate_coverage": {
+          "status": "complete",
+          "total_candidates": 3179,
+          "emitted_candidates": 3179,
+          "omitted_candidates": 0
+        }
+      }
+    }
+  ],
+  "provider_unavailable": {
+    "provider": "jadx",
+    "reason": "Set REA_JADX_MCP_JAR to the absolute path of a caller-supplied jadx-headless-mcp 0.7.1 JAR; no JDK available on host",
+    "affected_operations": [
+      "inspect_android_package",
+      "search_android_classes",
+      "inspect_android_class",
+      "inspect_android_method",
+      "trace_android_references"
+    ]
+  },
+  "limitations": [
+    "Logical archive names collide under English (en-US) Unicode case folding; a case-insensitive destination cannot store both spellings. This comparison is not a filesystem observation.",
+    "ZIP inventory lists central-directory entries only. Non-entry bytes, including an APK Signing Block before the central directory or a ZIP comment after it, are not occurrences.",
+    "Manifest, resource, signing, and bytecode semantics require a dedicated Android provider; this projection reports exact inventory paths and hashes only.",
+    "Runtime families are inferred from inventory formats and paths; filename suffixes do not establish valid DEX or JVM class bytes.",
+    "Bridge candidates are path-based hypotheses, not decoded JNI declarations or observed runtime calls.",
+    "A bridge basis is inferred from the native path and is repeated for every managed component.",
+    "ZIP inventory cannot see the APK Signing Block, so an empty signing array does not mean the APK is unsigned."
+  ],
+  "unencrypted_remote_endpoints_observed": [
+    "wss://voice-proxy-online.derror.com/xiaozhi/v1/",
+    "wss://voice-proxy-sandbox.derror.com/xiaozhi/v1/",
+    "wss://voice-proxy-dev.derror.com/xiaozhi/v1/",
+    "ws://dev1.derror.com:8109/xiaozhi/v1/",
+    "https://device-api-online.derror.com/api",
+    "https://device-api-sandbox.derror.com/api",
+    "/api/translator/auth/token",
+    "http://10.38.162.35:9085",
+    "https://yumao.puata.info/cc_info"
+  ]
+}
