@@ -134,16 +134,19 @@ class EarphoneLinkManager(context: Context) {
         notifyUuid: UUID?,
         packet: ByteArray,
         onStatus: (String) -> Unit,
-        onResponse: (ByteArray) -> Unit
+        onResponse: (ByteArray) -> Unit,
+        retryOnSilence: Boolean = false,
+        onDone: () -> Unit = {}
     ) {
         if (!isLinkEnabled) {
             post(onStatus, "当前为严格零权限版本，无法向耳机发送数据")
+            mainHandler.post { onDone() }
             return
         }
         if (transport == Transport.SPP) {
-            sendRawSpp(device, sppUuid, packet, onStatus, onResponse)
+            sendRawSpp(device, sppUuid, packet, onStatus, onResponse, retryOnSilence, onDone)
         } else {
-            sendRawBle(device, serviceUuid, writeUuid, notifyUuid, packet, onStatus, onResponse)
+            sendRawBle(device, serviceUuid, writeUuid, notifyUuid, packet, onStatus, onResponse, onDone)
         }
     }
 
@@ -153,10 +156,13 @@ class EarphoneLinkManager(context: Context) {
         sppUuid: UUID?,
         packet: ByteArray,
         onStatus: (String) -> Unit,
-        onResponse: (ByteArray) -> Unit
+        onResponse: (ByteArray) -> Unit,
+        retryOnSilence: Boolean,
+        onDone: () -> Unit
     ) {
         if (sppUuid == null) {
             post(onStatus, "SPP UUID 无效")
+            mainHandler.post { onDone() }
             return
         }
         executor.execute {
@@ -172,6 +178,7 @@ class EarphoneLinkManager(context: Context) {
             } catch (_: SecurityException) {
                 post(onStatus, "系统蓝牙权限未授予，无法连接耳机")
                 closeQuietly(socket)
+                mainHandler.post { onDone() }
                 return@execute
             } catch (e: IOException) {
                 post(
@@ -180,19 +187,35 @@ class EarphoneLinkManager(context: Context) {
                         "请确认耳机已在系统蓝牙中显示「已连接」，且未被其它 App 占用该串口通道"
                 )
                 closeQuietly(socket)
+                mainHandler.post { onDone() }
                 return@execute
             } catch (e: Exception) {
                 post(onStatus, "SPP 连接异常：${e.message}")
                 closeQuietly(socket)
+                mainHandler.post { onDone() }
                 return@execute
             }
 
             try {
+                // 刚建立链路时耳机协议栈可能还没就绪，先静置再发首帧，否则首帧会被吞掉
+                Thread.sleep(SETTLE_MS)
                 val out = socket.outputStream
                 out.write(packet)
                 out.flush()
                 post(onStatus, "SPP 已发送 ${packet.size} 字节：${WuqiCliProtocol.hex(packet)}")
-                readSppResponses(socket, 1500, onResponse)
+                var received = readSppResponses(socket, READ_WINDOW_MS, onResponse)
+
+                // 只对查询类帧做一次补发，避免写入类帧重复执行
+                if (!received && retryOnSilence) {
+                    post(onStatus, "未收到应答，补发一次…")
+                    Thread.sleep(RETRY_DELAY_MS)
+                    out.write(packet)
+                    out.flush()
+                    received = readSppResponses(socket, READ_WINDOW_MS, onResponse)
+                }
+                if (!received) {
+                    post(onStatus, "已发送但未收到耳机应答（可能是耳机忙或协议不匹配）")
+                }
             } catch (_: SecurityException) {
                 post(onStatus, "系统蓝牙权限未授予，无法写入")
             } catch (e: IOException) {
@@ -201,20 +224,24 @@ class EarphoneLinkManager(context: Context) {
                 post(onStatus, "SPP 写入异常：${e.message}")
             } finally {
                 closeQuietly(socket)
+                mainHandler.post { onDone() }
             }
         }
     }
 
-    private fun readSppResponses(socket: BluetoothSocket, timeoutMs: Long, onResponse: (ByteArray) -> Unit) {
+    /** 读取响应，返回是否收到过任何数据。 */
+    private fun readSppResponses(socket: BluetoothSocket, timeoutMs: Long, onResponse: (ByteArray) -> Unit): Boolean {
         val future = ackExecutor.submit {
             val input = socket.inputStream
             val buffer = ByteArray(512)
             val deadline = System.currentTimeMillis() + timeoutMs
+            var got = false
             while (System.currentTimeMillis() < deadline) {
                 val available = input.available()
                 if (available > 0) {
                     val read = input.read(buffer, 0, minOf(available, buffer.size))
                     if (read > 0) {
+                        got = true
                         val data = buffer.copyOfRange(0, read)
                         mainHandler.post { onResponse(data) }
                     }
@@ -222,8 +249,9 @@ class EarphoneLinkManager(context: Context) {
                     Thread.sleep(50)
                 }
             }
+            got
         }
-        runCatching { future.get(timeoutMs + 500, TimeUnit.MILLISECONDS) }
+        return runCatching { future.get(timeoutMs + 500, TimeUnit.MILLISECONDS) }.getOrDefault(false)
     }
 
     @SuppressLint("MissingPermission")
@@ -234,10 +262,12 @@ class EarphoneLinkManager(context: Context) {
         notifyUuid: UUID?,
         packet: ByteArray,
         onStatus: (String) -> Unit,
-        onResponse: (ByteArray) -> Unit
+        onResponse: (ByteArray) -> Unit,
+        onDone: () -> Unit
     ) {
         if (serviceUuid == null || writeUuid == null) {
             post(onStatus, "BLE Service / 写入特征 UUID 无效")
+            mainHandler.post { onDone() }
             return
         }
         mainHandler.post {
@@ -250,6 +280,7 @@ class EarphoneLinkManager(context: Context) {
                         } else {
                             post(onStatus, "BLE 连接结束：status=$status state=$newState")
                             gatt.close()
+                            mainHandler.post { onDone() }
                         }
                     }
 
@@ -257,6 +288,7 @@ class EarphoneLinkManager(context: Context) {
                         if (status != BluetoothGatt.GATT_SUCCESS) {
                             post(onStatus, "BLE 服务发现失败：status=$status")
                             gatt.close()
+                            mainHandler.post { onDone() }
                             return
                         }
                         val service = gatt.getService(serviceUuid)
@@ -264,6 +296,7 @@ class EarphoneLinkManager(context: Context) {
                         if (writeChar == null) {
                             post(onStatus, "未找到 Service=$serviceUuid / 写入特征=$writeUuid，请先点击「读取 BLE 服务」")
                             gatt.close()
+                            mainHandler.post { onDone() }
                             return
                         }
                         val notifyChar = notifyUuid?.let { service.getCharacteristic(it) }
@@ -300,7 +333,7 @@ class EarphoneLinkManager(context: Context) {
                             if (status == BluetoothGatt.GATT_SUCCESS) "BLE 写入成功（${characteristic.uuid}）"
                             else "BLE 写入返回错误 status=$status"
                         )
-                        mainHandler.postDelayed({ gatt.close() }, 1200)
+                        mainHandler.postDelayed({ gatt.close(); onDone() }, 1200)
                     }
 
                     override fun onCharacteristicChanged(
@@ -322,8 +355,10 @@ class EarphoneLinkManager(context: Context) {
                 })
             } catch (_: SecurityException) {
                 post(onStatus, "系统蓝牙权限未授予，无法连接耳机")
+                mainHandler.post { onDone() }
             } catch (e: Exception) {
                 post(onStatus, "BLE 连接异常：${e.message}")
+                mainHandler.post { onDone() }
             }
         }
     }
@@ -495,6 +530,7 @@ class EarphoneLinkManager(context: Context) {
                         } else {
                             post(onStatus, "BLE 连接结束：status=$status state=$newState")
                             gatt.close()
+                            mainHandler.post { onDone() }
                         }
                     }
 
@@ -502,6 +538,7 @@ class EarphoneLinkManager(context: Context) {
                         if (status != BluetoothGatt.GATT_SUCCESS) {
                             post(onStatus, "BLE 服务发现失败：status=$status")
                             gatt.close()
+                            mainHandler.post { onDone() }
                             return
                         }
                         val report = buildString {
@@ -541,5 +578,14 @@ class EarphoneLinkManager(context: Context) {
 
     companion object {
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        /** 建立 SPP 链路后先静置，避免首帧被耳机吞掉。 */
+        private const val SETTLE_MS = 350L
+
+        /** 单次读取应答的时间窗。 */
+        private const val READ_WINDOW_MS = 2200L
+
+        /** 无应答时补发前的等待。 */
+        private const val RETRY_DELAY_MS = 250L
     }
 }

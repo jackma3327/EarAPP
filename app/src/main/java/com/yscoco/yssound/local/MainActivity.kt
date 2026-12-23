@@ -304,10 +304,32 @@ class MainActivity : Activity() {
         )
     }
 
+    private var busyToken = 0
+
+    /**
+     * 处理中状态。
+     * 置位时附带 8 秒安全超时：无论链路/协议发生什么，按钮都不会永久停在「处理中」。
+     */
     private fun setBusy(busy: Boolean) {
-        writeKeyButton.isEnabled = !busy
-        readDeviceKeysButton.isEnabled = !busy
-        writeKeyButton.text = if (busy) "处理中…" else getString(R.string.btn_write_key)
+        busyToken++
+        if (busy) {
+            val token = busyToken
+            writeKeyButton.isEnabled = false
+            readDeviceKeysButton.isEnabled = false
+            writeKeyButton.text = "处理中…"
+            window.decorView.postDelayed({
+                if (token == busyToken) {
+                    writeKeyButton.isEnabled = true
+                    readDeviceKeysButton.isEnabled = true
+                    writeKeyButton.text = getString(R.string.btn_write_key)
+                    setStatus("操作超时未收到耳机应答，已恢复可操作状态", Level.WARNING)
+                }
+            }, 8000)
+        } else {
+            writeKeyButton.isEnabled = true
+            readDeviceKeysButton.isEnabled = true
+            writeKeyButton.text = getString(R.string.btn_write_key)
+        }
     }
 
     private fun toast(message: String) {
@@ -886,6 +908,8 @@ class MainActivity : Activity() {
         rxBuffer = ByteArray(0)
         appendLine("→ $actionLabel：${WuqiCliProtocol.hex(packet)}")
         android.util.Log.i(LOG_TAG, "TX $actionLabel ${WuqiCliProtocol.hex(packet)}")
+        // 只有查询类帧（cmd 0x27）允许无应答补发，写入类帧绝不重复发送
+        val isQuery = packet.size > 1 && (packet[1].toInt() and 0xFF) == YscocoSppProtocol.CMD_DATA
         link.sendRaw(
             device = device,
             transport = prefs.transport,
@@ -897,12 +921,13 @@ class MainActivity : Activity() {
             onStatus = { message ->
                 if (message.contains("失败") || message.contains("异常") || message.contains("未授予")) {
                     setStatus(message, Level.ERROR)
-                    setBusy(false)
                 } else {
                     setStatus(message, Level.INFO)
                 }
             },
-            onResponse = responseCallback
+            onResponse = responseCallback,
+            retryOnSilence = isQuery,
+            onDone = { setBusy(false) }
         )
     }
 
