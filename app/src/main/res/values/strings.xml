@@ -6,6 +6,7 @@
     <string name="btn_scan_ble">扫描附近 BLE 耳机</string>
     <string name="btn_write_key">写入耳机按键配置</string>
     <string name="btn_read_key">读取当前配置</string>
+    <string name="btn_discover_ble">读取 BLE 服务（确认写入 UUID）</string>
     <string name="label_side">耳机侧</string>
     <string name="label_gesture">按键手势</string>
     <string name="label_action">映射动作</string>

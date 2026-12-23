@@ -74,6 +74,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.readKeyButton).setOnClickListener {
             statusView.text = "本机按键配置：\n${prefs.describeMappings()}"
         }
+        findViewById<Button>(R.id.discoverBleButton).setOnClickListener { discoverBleServices() }
         localListenerCheck.setOnCheckedChangeListener { _, checked ->
             prefs.localListenerEnabled = checked
             if (checked) HeadsetButtonReceiver.register(this) else HeadsetButtonReceiver.unregister(this)
@@ -128,10 +129,29 @@ class MainActivity : Activity() {
                 prefs.deviceAddress = device.address
                 prefs.deviceName = device.name ?: "未知设备"
                 updateDeviceView()
-                statusCallback("已选择 ${prefs.deviceName}；现在可写入按键配置")
+                statusCallback("已选择 ${prefs.deviceName}；现在可写入按键配置\n${link.describeDevice(device)}")
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun selectedDevice(): BluetoothDevice? {
+        val address = prefs.deviceAddress ?: return null
+        return link.bondedDevices().firstOrNull { it.address == address }
+    }
+
+    private fun discoverBleServices() {
+        if (!link.isLinkEnabled) {
+            statusCallback("严格零权限版本不支持读取 BLE 服务")
+            return
+        }
+        val device = selectedDevice()
+        if (device == null) {
+            statusCallback("请先在系统蓝牙设置中配对耳机，并在本页选择该设备")
+            return
+        }
+        statusCallback("正在连接并读取 BLE 服务，请保持耳机开机…")
+        link.discoverBleServices(device, statusCallback)
     }
 
     private fun writeKeyConfig() {
@@ -150,10 +170,7 @@ class MainActivity : Activity() {
         val packet = KeyMapping.buildPacket(side, gesture, action)
         statusCallback("已保存本地映射：${side.label}·${gesture.label} → ${action.label}；帧=${packet.joinToString(" ") { "%02X".format(it) }}")
 
-        val address = prefs.deviceAddress
-        val device: BluetoothDevice? = address?.let { addr ->
-            link.bondedDevices().firstOrNull { it.address == addr }
-        }
+        val device = selectedDevice()
         if (device == null) {
             statusCallback("未找到已连接的耳机，请先在系统蓝牙设置中配对并选择设备")
             return
