@@ -115,6 +115,47 @@ class MainActivity : Activity() {
             if (checked) HeadsetButtonReceiver.register(this) else HeadsetButtonReceiver.unregister(this)
             statusCallback("本地媒体按键监听：${if (checked) "已开启" else "已关闭"}")
         }
+
+        applyIntentAutomation()
+    }
+
+    /**
+     * 远程自动化入口（无需触屏，便于 adb 驱动）：
+     *   adb shell am start -n com.yscoco.yssound.local/.MainActivity \
+     *     --es auto_action discover --es spp_uuid 00001101-0000-1000-8000-00805F9B34FB
+     * 支持的 auto_action：discover / probe / write / none
+     * 可选参数：transport(spp|ble)、protocol(wuqi_cli|wuqi_pack|qcy|direct)、
+     *          spp_uuid、service_uuid、write_uuid、notify_uuid、module_id、msg_id、qcy_cmd、
+     *          payload_hex、probe_range(如 0-63)
+     */
+    private fun applyIntentAutomation() {
+        val intent = intent ?: return
+        intent.getStringExtra("spp_uuid")?.let { sppUuidEdit.setText(it) }
+        intent.getStringExtra("service_uuid")?.let { bleServiceUuidEdit.setText(it) }
+        intent.getStringExtra("write_uuid")?.let { bleCharUuidEdit.setText(it) }
+        intent.getStringExtra("notify_uuid")?.let { bleNotifyUuidEdit.setText(it) }
+        intent.getStringExtra("module_id")?.let { moduleIdEdit.setText(it) }
+        intent.getStringExtra("msg_id")?.let { msgIdEdit.setText(it) }
+        intent.getStringExtra("qcy_cmd")?.let { qcyCmdEdit.setText(it) }
+        intent.getStringExtra("payload_hex")?.let { payloadHexEdit.setText(it) }
+        intent.getStringExtra("probe_range")?.let { probeRangeEdit.setText(it) }
+
+        when (intent.getStringExtra("transport")?.lowercase()) {
+            "ble" -> transportSpinner.setSelection(Transport.entries.indexOf(Transport.BLE))
+            "spp" -> transportSpinner.setSelection(Transport.entries.indexOf(Transport.SPP))
+        }
+        when (intent.getStringExtra("protocol")?.lowercase()) {
+            "wuqi_cli" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.WUQI_CLI))
+            "wuqi_pack" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.WUQI_PACK))
+            "qcy" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.QCY_FRAME))
+            "direct" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.DIRECT_CHAR))
+        }
+
+        when (intent.getStringExtra("auto_action")?.lowercase()) {
+            "discover" -> window.decorView.postDelayed({ discoverBleServices() }, 1200)
+            "probe" -> window.decorView.postDelayed({ probeMsgIds() }, 1200)
+            "write" -> window.decorView.postDelayed({ writeKeyConfig() }, 1200)
+        }
     }
 
     override fun onResume() {
