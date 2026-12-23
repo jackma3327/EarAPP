@@ -18,7 +18,7 @@ import android.widget.Toast
 class HeadsetButtonReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context?, intent: Intent?) {
-        if (context == null || intent == null || intent.action != AudioManager.ACTION_MEDIA_BUTTON) return
+        if (context == null || intent == null || intent.action != Intent.ACTION_MEDIA_BUTTON) return
         val event: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         } else {
@@ -61,7 +61,7 @@ class HeadsetButtonReceiver : BroadcastReceiver() {
             val component = android.content.ComponentName(context, HeadsetButtonReceiver::class.java)
             @Suppress("DEPRECATION")
             audio.registerMediaButtonEventReceiver(component)
-            val filter = android.content.IntentFilter(AudioManager.ACTION_MEDIA_BUTTON)
+            val filter = android.content.IntentFilter(Intent.ACTION_MEDIA_BUTTON)
             val receiver = HeadsetButtonReceiver()
             context.registerReceiver(receiver, filter)
             registeredReceiver = receiver
