@@ -140,22 +140,28 @@ class MainActivity : Activity() {
         rxBuffer += data
         val (frames, rest) = YscocoSppProtocol.extractFrames(rxBuffer)
         rxBuffer = rest
+        android.util.Log.i(LOG_TAG, "RX raw ${WuqiCliProtocol.hex(data)}")
         if (frames.isEmpty()) {
             appendLine("← (部分数据) ${WuqiCliProtocol.hex(data)}")
             return
         }
         for (frame in frames) {
             appendLine("← ${frame.describe()}")
+            android.util.Log.i(LOG_TAG, "RX frame ${frame.describe()}")
             if (frame.cmd == YscocoSppProtocol.CMD_DATA) {
                 val table = YscocoSppProtocol.parseKeyTable(frame.payload)
                 if (table.isNotEmpty()) {
                     appendLine("   按键表：\n${YscocoSppProtocol.describeKeyTable(table).trimEnd()}")
                     statusCallback("已读取耳机按键表（${table.size} 项）")
+                    for ((keyId, funcId) in table) {
+                        android.util.Log.i(LOG_TAG, "KEYTABLE ${YscocoSppProtocol.keyLabel(keyId)} funcId=$funcId")
+                    }
                 }
             } else if (frame.cmd == YscocoSppProtocol.CMD_NOTIFY) {
                 val battery = YscocoSppProtocol.parseBattery(frame.payload)
                 if (battery != null) {
                     appendLine("   电量：左 ${battery.first}% / 右 ${battery.second}%")
+                    android.util.Log.i(LOG_TAG, "BATTERY L=${battery.first} R=${battery.second}")
                 }
             }
         }
@@ -322,6 +328,7 @@ class MainActivity : Activity() {
         responseView.text = ""
         rxBuffer = ByteArray(0)
         appendLine("→ $actionLabel：${WuqiCliProtocol.hex(packet)}")
+        android.util.Log.i(LOG_TAG, "TX $actionLabel ${WuqiCliProtocol.hex(packet)}")
         link.sendRaw(
             device = device,
             transport = prefs.transport,
@@ -416,5 +423,9 @@ class MainActivity : Activity() {
                 appendLine("msgID=$msgId ← ${parsed?.describe() ?: WuqiCliProtocol.hex(data)}")
             }
         )
+    }
+
+    companion object {
+        private const val LOG_TAG = "EarAPP"
     }
 }
