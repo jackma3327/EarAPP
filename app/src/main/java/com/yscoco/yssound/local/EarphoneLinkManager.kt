@@ -166,66 +166,97 @@ class EarphoneLinkManager(context: Context) {
             return
         }
         executor.execute {
-            var socket: BluetoothSocket? = null
+            // 查询类帧允许补发一次；每次补发都换一条全新的 socket，
+            // 避免复用已失效的通道（实测复用到旧 socket 时仍收不到应答）。
+            val maxAttempts = if (retryOnSilence) 2 else 1
+            var received = false
             try {
-                socket = device.createRfcommSocketToServiceRecord(sppUuid)
-                try {
-                    adapter?.cancelDiscovery()
-                } catch (_: SecurityException) {
-                    // 忽略
-                }
-                socket.connect()
-            } catch (_: SecurityException) {
-                post(onStatus, "系统蓝牙权限未授予，无法连接耳机")
-                closeQuietly(socket)
-                mainHandler.post { onDone() }
-                return@execute
-            } catch (e: IOException) {
-                post(
-                    onStatus,
-                    "SPP 连接失败（UUID=$sppUuid）：${e.message}\n" +
-                        "请确认耳机已在系统蓝牙中显示「已连接」，且未被其它 App 占用该串口通道"
-                )
-                closeQuietly(socket)
-                mainHandler.post { onDone() }
-                return@execute
-            } catch (e: Exception) {
-                post(onStatus, "SPP 连接异常：${e.message}")
-                closeQuietly(socket)
-                mainHandler.post { onDone() }
-                return@execute
-            }
-
-            try {
-                // 刚建立链路时耳机协议栈可能还没就绪，先静置再发首帧，否则首帧会被吞掉
-                Thread.sleep(SETTLE_MS)
-                val out = socket.outputStream
-                out.write(packet)
-                out.flush()
-                post(onStatus, "SPP 已发送 ${packet.size} 字节：${WuqiCliProtocol.hex(packet)}")
-                var received = readSppResponses(socket, READ_WINDOW_MS, onResponse)
-
-                // 只对查询类帧做一次补发，避免写入类帧重复执行
-                if (!received && retryOnSilence) {
-                    post(onStatus, "未收到应答，补发一次…")
-                    Thread.sleep(RETRY_DELAY_MS)
-                    out.write(packet)
-                    out.flush()
-                    received = readSppResponses(socket, READ_WINDOW_MS, onResponse)
+                for (attempt in 1..maxAttempts) {
+                    if (attempt > 1) {
+                        post(onStatus, "未收到应答，换新连接重试…")
+                        Thread.sleep(RETRY_DELAY_MS)
+                    }
+                    val result = runSppAttempt(device, sppUuid, packet, onStatus, onResponse, attempt)
+                    if (result == AttemptResult.RECEIVED) {
+                        received = true
+                        break
+                    }
+                    if (result == AttemptResult.FATAL) break
                 }
                 if (!received) {
-                    post(onStatus, "已发送但未收到耳机应答（可能是耳机忙或协议不匹配）")
+                    post(
+                        onStatus,
+                        "已发送但未收到耳机应答。\n" +
+                            "请把耳机放回充电盒、合盖 10 秒后重新取出，" +
+                            "或在系统蓝牙中断开后重连，再试一次"
+                    )
                 }
-            } catch (_: SecurityException) {
-                post(onStatus, "系统蓝牙权限未授予，无法写入")
-            } catch (e: IOException) {
-                post(onStatus, "SPP 写入失败：${e.message}")
-            } catch (e: Exception) {
-                post(onStatus, "SPP 写入异常：${e.message}")
             } finally {
-                closeQuietly(socket)
                 mainHandler.post { onDone() }
             }
+        }
+    }
+
+    private enum class AttemptResult { RECEIVED, SILENT, FATAL }
+
+    @SuppressLint("MissingPermission")
+    private fun runSppAttempt(
+        device: BluetoothDevice,
+        sppUuid: UUID,
+        packet: ByteArray,
+        onStatus: (String) -> Unit,
+        onResponse: (ByteArray) -> Unit,
+        attempt: Int
+    ): AttemptResult {
+        var socket: BluetoothSocket? = null
+        try {
+            socket = device.createRfcommSocketToServiceRecord(sppUuid)
+            try {
+                adapter?.cancelDiscovery()
+            } catch (_: SecurityException) {
+                // 忽略
+            }
+            socket.connect()
+        } catch (_: SecurityException) {
+            post(onStatus, "系统蓝牙权限未授予，无法连接耳机")
+            closeQuietly(socket)
+            return AttemptResult.FATAL
+        } catch (e: IOException) {
+            post(
+                onStatus,
+                "SPP 连接失败（UUID=$sppUuid）：${e.message}\n" +
+                    "请确认耳机已在系统蓝牙中显示「已连接」，且未被其它 App 占用该串口通道"
+            )
+            closeQuietly(socket)
+            return AttemptResult.FATAL
+        } catch (e: Exception) {
+            post(onStatus, "SPP 连接异常：${e.message}")
+            closeQuietly(socket)
+            return AttemptResult.FATAL
+        }
+
+        return try {
+            // 刚建立链路时耳机协议栈可能还没就绪，先静置再发首帧，否则首帧会被吞掉
+            Thread.sleep(SETTLE_MS)
+            val out = socket.outputStream
+            out.write(packet)
+            out.flush()
+            if (attempt == 1) {
+                post(onStatus, "SPP 已发送 ${packet.size} 字节：${WuqiCliProtocol.hex(packet)}")
+            }
+            val got = readSppResponses(socket, READ_WINDOW_MS, onResponse)
+            if (got) AttemptResult.RECEIVED else AttemptResult.SILENT
+        } catch (_: SecurityException) {
+            post(onStatus, "系统蓝牙权限未授予，无法写入")
+            AttemptResult.FATAL
+        } catch (e: IOException) {
+            post(onStatus, "SPP 写入失败：${e.message}")
+            AttemptResult.FATAL
+        } catch (e: Exception) {
+            post(onStatus, "SPP 写入异常：${e.message}")
+            AttemptResult.FATAL
+        } finally {
+            closeQuietly(socket)
         }
     }
 
