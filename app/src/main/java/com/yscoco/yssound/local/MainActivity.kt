@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var sideSpinner: Spinner
     private lateinit var gestureSpinner: Spinner
     private lateinit var actionSpinner: Spinner
+    private lateinit var knownActionSpinner: Spinner
     private lateinit var transportSpinner: Spinner
     private lateinit var protocolSpinner: Spinner
     private lateinit var sppUuidEdit: EditText
@@ -31,21 +32,19 @@ class MainActivity : Activity() {
     private lateinit var moduleIdEdit: EditText
     private lateinit var msgIdEdit: EditText
     private lateinit var qcyCmdEdit: EditText
+    private lateinit var funcIdEdit: EditText
     private lateinit var payloadHexEdit: EditText
     private lateinit var probeRangeEdit: EditText
     private lateinit var localListenerCheck: CheckBox
 
+    private var rxBuffer = ByteArray(0)
+    private var seq = 0
+
     private val statusCallback: (String) -> Unit = { message -> statusView.text = "状态：$message" }
 
-    private val responseCallback: (ByteArray) -> Unit = { data ->
-        val parsed = WuqiCliProtocol.parse(data)
-        val line = if (parsed != null) parsed.describe() else "RAW ${WuqiCliProtocol.hex(data)}"
-        responseView.text = buildString {
-            append(responseView.text)
-            if (isNotEmpty()) append('\n')
-            append("← $line")
-        }
-    }
+    private val knownFuncIds = YscocoSppProtocol.KNOWN_FUNC_LABELS.keys.toList()
+
+    private val responseCallback: (ByteArray) -> Unit = { data -> appendResponse(data) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +59,7 @@ class MainActivity : Activity() {
         sideSpinner = findViewById(R.id.sideSpinner)
         gestureSpinner = findViewById(R.id.gestureSpinner)
         actionSpinner = findViewById(R.id.actionSpinner)
+        knownActionSpinner = findViewById(R.id.knownActionSpinner)
         transportSpinner = findViewById(R.id.transportSpinner)
         protocolSpinner = findViewById(R.id.protocolSpinner)
         sppUuidEdit = findViewById(R.id.sppUuidEdit)
@@ -69,6 +69,7 @@ class MainActivity : Activity() {
         moduleIdEdit = findViewById(R.id.moduleIdEdit)
         msgIdEdit = findViewById(R.id.msgIdEdit)
         qcyCmdEdit = findViewById(R.id.qcyCmdEdit)
+        funcIdEdit = findViewById(R.id.funcIdEdit)
         payloadHexEdit = findViewById(R.id.payloadHexEdit)
         probeRangeEdit = findViewById(R.id.probeRangeEdit)
         localListenerCheck = findViewById(R.id.localListenerCheck)
@@ -76,6 +77,7 @@ class MainActivity : Activity() {
         setupSpinner(sideSpinner, EarSide.entries.map { it.label })
         setupSpinner(gestureSpinner, Gesture.entries.map { it.label })
         setupSpinner(actionSpinner, KeyAction.entries.map { it.label })
+        setupSpinner(knownActionSpinner, knownFuncIds.map { YscocoSppProtocol.funcLabel(it) })
         setupSpinner(transportSpinner, Transport.entries.map { it.label })
         setupSpinner(protocolSpinner, ProtocolMode.entries.map { it.label })
 
@@ -86,16 +88,21 @@ class MainActivity : Activity() {
         moduleIdEdit.setText(prefs.moduleId.toString())
         msgIdEdit.setText(prefs.msgId.toString())
         qcyCmdEdit.setText(prefs.qcyCmdId.toString())
+        funcIdEdit.setText("0")
         payloadHexEdit.setText(prefs.customPayloadHex)
         probeRangeEdit.setText("0-63")
         transportSpinner.setSelection(Transport.entries.indexOf(prefs.transport))
         protocolSpinner.setSelection(ProtocolMode.entries.indexOf(prefs.protocolMode))
         localListenerCheck.isChecked = prefs.localListenerEnabled
 
+        knownActionSpinner.onItemSelectedListener = SimpleItemSelected { index ->
+            funcIdEdit.setText(knownFuncIds[index].toString())
+        }
+
         updateDeviceView()
         statusCallback(
             if (link.isLinkEnabled) {
-                "本地蓝牙模式已就绪（伍奇 CLI 协议；无服务器、无远控、无权限申请弹窗）"
+                "本地蓝牙模式已就绪（原声 SPP 帧协议；无服务器、无远控、无权限申请弹窗）"
             } else {
                 "严格零权限模式：仅本地媒体按键监听，不连接耳机、不写配置"
             }
@@ -107,9 +114,13 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.readKeyButton).setOnClickListener {
             statusView.text = "本机按键配置：\n${prefs.describeMappings()}"
         }
+        findViewById<Button>(R.id.readDeviceKeysButton).setOnClickListener { readDeviceKeyTable() }
         findViewById<Button>(R.id.discoverBleButton).setOnClickListener { discoverBleServices() }
         findViewById<Button>(R.id.probeButton).setOnClickListener { probeMsgIds() }
-        findViewById<Button>(R.id.clearResponseButton).setOnClickListener { responseView.text = "" }
+        findViewById<Button>(R.id.clearResponseButton).setOnClickListener {
+            responseView.text = ""
+            rxBuffer = ByteArray(0)
+        }
         localListenerCheck.setOnCheckedChangeListener { _, checked ->
             prefs.localListenerEnabled = checked
             if (checked) HeadsetButtonReceiver.register(this) else HeadsetButtonReceiver.unregister(this)
@@ -119,14 +130,50 @@ class MainActivity : Activity() {
         applyIntentAutomation()
     }
 
+    private fun nextSeq(): Int {
+        val current = seq
+        seq = (seq + 1) and 0xFF
+        return current
+    }
+
+    private fun appendResponse(data: ByteArray) {
+        rxBuffer += data
+        val (frames, rest) = YscocoSppProtocol.extractFrames(rxBuffer)
+        rxBuffer = rest
+        if (frames.isEmpty()) {
+            appendLine("← (部分数据) ${WuqiCliProtocol.hex(data)}")
+            return
+        }
+        for (frame in frames) {
+            appendLine("← ${frame.describe()}")
+            if (frame.cmd == YscocoSppProtocol.CMD_DATA) {
+                val table = YscocoSppProtocol.parseKeyTable(frame.payload)
+                if (table.isNotEmpty()) {
+                    appendLine("   按键表：\n${YscocoSppProtocol.describeKeyTable(table).trimEnd()}")
+                    statusCallback("已读取耳机按键表（${table.size} 项）")
+                }
+            } else if (frame.cmd == YscocoSppProtocol.CMD_NOTIFY) {
+                val battery = YscocoSppProtocol.parseBattery(frame.payload)
+                if (battery != null) {
+                    appendLine("   电量：左 ${battery.first}% / 右 ${battery.second}%")
+                }
+            }
+        }
+    }
+
+    private fun appendLine(line: String) {
+        responseView.text = buildString {
+            append(responseView.text)
+            if (isNotEmpty()) append('\n')
+            append(line)
+        }
+    }
+
     /**
      * 远程自动化入口（无需触屏，便于 adb 驱动）：
      *   adb shell am start -n com.yscoco.yssound.local/.MainActivity \
-     *     --es auto_action discover --es spp_uuid 00001101-0000-1000-8000-00805F9B34FB
-     * 支持的 auto_action：discover / probe / write / none
-     * 可选参数：transport(spp|ble)、protocol(wuqi_cli|wuqi_pack|qcy|direct)、
-     *          spp_uuid、service_uuid、write_uuid、notify_uuid、module_id、msg_id、qcy_cmd、
-     *          payload_hex、probe_range(如 0-63)
+     *     --es auto_action read_keys --es spp_uuid 00001101-0000-1000-8000-00805F9B34FB
+     * 支持的 auto_action：read_keys / discover / probe / write
      */
     private fun applyIntentAutomation() {
         val intent = intent ?: return
@@ -137,6 +184,7 @@ class MainActivity : Activity() {
         intent.getStringExtra("module_id")?.let { moduleIdEdit.setText(it) }
         intent.getStringExtra("msg_id")?.let { msgIdEdit.setText(it) }
         intent.getStringExtra("qcy_cmd")?.let { qcyCmdEdit.setText(it) }
+        intent.getStringExtra("func_id")?.let { funcIdEdit.setText(it) }
         intent.getStringExtra("payload_hex")?.let { payloadHexEdit.setText(it) }
         intent.getStringExtra("probe_range")?.let { probeRangeEdit.setText(it) }
 
@@ -145,13 +193,23 @@ class MainActivity : Activity() {
             "spp" -> transportSpinner.setSelection(Transport.entries.indexOf(Transport.SPP))
         }
         when (intent.getStringExtra("protocol")?.lowercase()) {
+            "yscoco" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.YSCOCO_SPP))
             "wuqi_cli" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.WUQI_CLI))
             "wuqi_pack" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.WUQI_PACK))
             "qcy" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.QCY_FRAME))
             "direct" -> protocolSpinner.setSelection(ProtocolMode.entries.indexOf(ProtocolMode.DIRECT_CHAR))
         }
+        intent.getStringExtra("side")?.lowercase()?.let { value ->
+            val index = EarSide.entries.indexOfFirst { it.name.lowercase() == value }
+            if (index >= 0) sideSpinner.setSelection(index)
+        }
+        intent.getStringExtra("gesture")?.lowercase()?.let { value ->
+            val index = Gesture.entries.indexOfFirst { it.name.lowercase() == value }
+            if (index >= 0) gestureSpinner.setSelection(index)
+        }
 
         when (intent.getStringExtra("auto_action")?.lowercase()) {
+            "read_keys" -> window.decorView.postDelayed({ readDeviceKeyTable() }, 1200)
             "discover" -> window.decorView.postDelayed({ discoverBleServices() }, 1200)
             "probe" -> window.decorView.postDelayed({ probeMsgIds() }, 1200)
             "write" -> window.decorView.postDelayed({ writeKeyConfig() }, 1200)
@@ -173,6 +231,18 @@ class MainActivity : Activity() {
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels)
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spinner.adapter = adapter
+    }
+
+    private class SimpleItemSelected(private val onSelected: (Int) -> Unit) :
+        android.widget.AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(
+            parent: android.widget.AdapterView<*>?,
+            view: android.view.View?,
+            position: Int,
+            id: Long
+        ) = onSelected(position)
+
+        override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
     }
 
     private fun updateDeviceView() {
@@ -228,7 +298,7 @@ class MainActivity : Activity() {
         link.discoverBleServices(device, statusCallback)
     }
 
-    private fun persistInputs(): Boolean {
+    private fun persistInputs() {
         prefs.transport = Transport.entries[transportSpinner.selectedItemPosition]
         prefs.protocolMode = ProtocolMode.entries[protocolSpinner.selectedItemPosition]
         prefs.sppUuid = sppUuidEdit.text.toString().trim()
@@ -239,41 +309,19 @@ class MainActivity : Activity() {
         prefs.msgId = msgIdEdit.text.toString().trim().toIntOrNull() ?: 0
         prefs.qcyCmdId = qcyCmdEdit.text.toString().trim().toIntOrNull() ?: 0x2B
         prefs.customPayloadHex = payloadHexEdit.text.toString().trim()
-        return true
     }
 
     private fun parseUuid(value: String): UUID? = runCatching { UUID.fromString(value) }.getOrNull()
 
-    private fun writeKeyConfig() {
-        persistInputs()
-        val side = EarSide.entries[sideSpinner.selectedItemPosition]
-        val gesture = Gesture.entries[gestureSpinner.selectedItemPosition]
-        val action = KeyAction.entries[actionSpinner.selectedItemPosition]
-        val mapping = KeyMapping(side, gesture, action)
-        prefs.saveMapping(mapping)
-
-        val custom = WuqiCliProtocol.parseHex(prefs.customPayloadHex)
-        val payload = custom ?: mapping.payload()
-
-        val packet = when (prefs.protocolMode) {
-            ProtocolMode.WUQI_CLI -> WuqiCliProtocol.buildCliMessage(prefs.moduleId, prefs.msgId, payload)
-            ProtocolMode.WUQI_PACK -> WuqiCliProtocol.buildPackMessage(payload)
-            ProtocolMode.QCY_FRAME -> WuqiCliProtocol.buildQcyFrame(prefs.qcyCmdId, payload)
-            ProtocolMode.DIRECT_CHAR -> payload
-        }
-
-        statusCallback(
-            "已保存：${side.label}·${gesture.label} → ${action.label} " +
-                "(keyId=${mapping.keyId()}, funcId=${mapping.funcId()})\n" +
-                "模式=${prefs.protocolMode.label}\n发送帧=${WuqiCliProtocol.hex(packet)}"
-        )
-
+    private fun sendFrame(packet: ByteArray, actionLabel: String) {
         val device = selectedDevice()
         if (device == null) {
             statusCallback("未找到已连接的耳机，请先在系统蓝牙设置中配对并选择设备")
             return
         }
         responseView.text = ""
+        rxBuffer = ByteArray(0)
+        appendLine("→ $actionLabel：${WuqiCliProtocol.hex(packet)}")
         link.sendRaw(
             device = device,
             transport = prefs.transport,
@@ -285,6 +333,50 @@ class MainActivity : Activity() {
             onStatus = statusCallback,
             onResponse = responseCallback
         )
+    }
+
+    private fun readDeviceKeyTable() {
+        persistInputs()
+        if (!link.isLinkEnabled) {
+            statusCallback("严格零权限版本不支持读取耳机按键表")
+            return
+        }
+        val frame = YscocoSppProtocol.readKeyTable(nextSeq())
+        statusCallback("读取耳机按键表（cmd=0x27 sub=0x05）…")
+        sendFrame(frame, "读取按键表")
+    }
+
+    private fun writeKeyConfig() {
+        persistInputs()
+        val side = EarSide.entries[sideSpinner.selectedItemPosition]
+        val gesture = Gesture.entries[gestureSpinner.selectedItemPosition]
+
+        if (prefs.protocolMode == ProtocolMode.YSCOCO_SPP) {
+            val keyId = gesture.yscocoKeyId(side)
+            val funcId = funcIdEdit.text.toString().trim().toIntOrNull() ?: 0
+            val frame = YscocoSppProtocol.setKey(nextSeq(), keyId, funcId)
+            statusCallback(
+                "写入按键：${YscocoSppProtocol.keyLabel(keyId)} → " +
+                    "${YscocoSppProtocol.funcLabel(funcId)}（keyId=$keyId, funcId=$funcId）"
+            )
+            sendFrame(frame, "设置按键")
+            return
+        }
+
+        val action = KeyAction.entries[actionSpinner.selectedItemPosition]
+        val mapping = KeyMapping(side, gesture, action)
+        prefs.saveMapping(mapping)
+        val custom = WuqiCliProtocol.parseHex(prefs.customPayloadHex)
+        val payload = custom ?: mapping.payload()
+        val packet = when (prefs.protocolMode) {
+            ProtocolMode.WUQI_CLI -> WuqiCliProtocol.buildCliMessage(prefs.moduleId, prefs.msgId, payload)
+            ProtocolMode.WUQI_PACK -> WuqiCliProtocol.buildPackMessage(payload)
+            ProtocolMode.QCY_FRAME -> WuqiCliProtocol.buildQcyFrame(prefs.qcyCmdId, payload)
+            ProtocolMode.DIRECT_CHAR -> payload
+            ProtocolMode.YSCOCO_SPP -> YscocoSppProtocol.setKey(nextSeq(), gesture.yscocoKeyId(side), mapping.funcId())
+        }
+        statusCallback("已保存：${side.label}·${gesture.label} → ${action.label}（模式=${prefs.protocolMode.label}）")
+        sendFrame(packet, "写入按键配置")
     }
 
     private fun probeMsgIds() {
@@ -321,11 +413,7 @@ class MainActivity : Activity() {
             onStatus = statusCallback,
             onResponse = { msgId, data ->
                 val parsed = WuqiCliProtocol.parse(data)
-                responseView.text = buildString {
-                    append(responseView.text)
-                    if (isNotEmpty()) append('\n')
-                    append("msgID=$msgId ← ${parsed?.describe() ?: WuqiCliProtocol.hex(data)}")
-                }
+                appendLine("msgID=$msgId ← ${parsed?.describe() ?: WuqiCliProtocol.hex(data)}")
             }
         )
     }

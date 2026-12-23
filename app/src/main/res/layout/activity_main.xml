@@ -103,6 +103,34 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:text="@string/label_known_action"
+            android:textColor="#111827"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/knownActionSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/label_func_id"
+            android:textColor="#111827" />
+
+        <EditText
+            android:id="@+id/funcIdEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="funcId（0=无作用，2=上一曲，3=音量减，4=游戏模式）"
+            android:inputType="number"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:text="@string/label_protocol"
             android:textColor="#111827"
             android:textStyle="bold" />
@@ -249,6 +277,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/btn_read_key" />
+
+        <Button
+            android:id="@+id/readDeviceKeysButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/btn_read_device_keys" />
 
         <Button
             android:id="@+id/discoverBleButton"

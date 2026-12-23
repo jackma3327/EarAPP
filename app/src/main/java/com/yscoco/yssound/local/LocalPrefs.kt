@@ -19,7 +19,7 @@ class LocalPrefs(context: Context) {
         set(value) = prefs.edit().putString("transport", value.label).apply()
 
     var protocolMode: ProtocolMode
-        get() = ProtocolMode.fromLabel(prefs.getString("protocol_mode", ProtocolMode.WUQI_CLI.label) ?: "")
+        get() = ProtocolMode.fromLabel(prefs.getString("protocol_mode", ProtocolMode.YSCOCO_SPP.label) ?: "")
         set(value) = prefs.edit().putString("protocol_mode", value.label).apply()
 
     var sppUuid: String

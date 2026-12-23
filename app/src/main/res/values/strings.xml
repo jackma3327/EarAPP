@@ -5,7 +5,10 @@
     <string name="btn_select_device">选择已配对耳机</string>
     <string name="btn_scan_ble">扫描附近 BLE 耳机</string>
     <string name="btn_write_key">写入耳机按键配置</string>
-    <string name="btn_read_key">读取当前配置</string>
+    <string name="btn_read_key">读取本机配置</string>
+    <string name="btn_read_device_keys">读取耳机按键表（cmd 0x27 / sub 0x05）</string>
+    <string name="label_known_action">已知动作（原声协议）</string>
+    <string name="label_func_id">funcId（写入用）</string>
     <string name="btn_discover_ble">读取 BLE 服务（确认写入 UUID）</string>
     <string name="btn_probe">探测 msgID</string>
     <string name="btn_clear_response">清空响应</string>

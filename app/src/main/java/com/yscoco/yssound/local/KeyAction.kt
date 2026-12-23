@@ -40,6 +40,17 @@ enum class Gesture(val label: String, val leftKeyId: Int, val rightKeyId: Int) {
 
     fun keyId(side: EarSide): Int = if (side == EarSide.LEFT) leftKeyId else rightKeyId
 
+    /** 「原声」SPP 协议 keyId：左耳 1-4，右耳 5-8（单击/双击/三击/长按） */
+    fun yscocoKeyId(side: EarSide): Int {
+        val base = if (side == EarSide.LEFT) 0 else 4
+        return base + when (this) {
+            SINGLE -> 1
+            DOUBLE -> 2
+            TRIPLE -> 3
+            LONG_PRESS -> 4
+        }
+    }
+
     companion object {
         fun fromKeyId(keyId: Int): Gesture? =
             entries.firstOrNull { it.leftKeyId == keyId || it.rightKeyId == keyId }
@@ -57,6 +68,7 @@ enum class Transport(val label: String) {
 }
 
 enum class ProtocolMode(val label: String) {
+    YSCOCO_SPP("原声 SPP 帧（seq cmd dir len payload）"),
     WUQI_CLI("伍奇 CLI 帧（23 23 … 40 40）"),
     WUQI_PACK("伍奇 Pack 帧（D0 D2 C5 C2 …）"),
     QCY_FRAME("QCY 帧（FF len cmd plen …）"),
@@ -64,7 +76,7 @@ enum class ProtocolMode(val label: String) {
 
     companion object {
         fun fromLabel(label: String): ProtocolMode =
-            entries.firstOrNull { it.label == label } ?: WUQI_CLI
+            entries.firstOrNull { it.label == label } ?: YSCOCO_SPP
     }
 }
 
