@@ -231,17 +231,17 @@ class EarphoneLinkManager(context: Context) {
 
     /** 读取响应，返回是否收到过任何数据。 */
     private fun readSppResponses(socket: BluetoothSocket, timeoutMs: Long, onResponse: (ByteArray) -> Unit): Boolean {
+        val got = java.util.concurrent.atomic.AtomicBoolean(false)
         val future = ackExecutor.submit {
             val input = socket.inputStream
             val buffer = ByteArray(512)
             val deadline = System.currentTimeMillis() + timeoutMs
-            var got = false
             while (System.currentTimeMillis() < deadline) {
                 val available = input.available()
                 if (available > 0) {
                     val read = input.read(buffer, 0, minOf(available, buffer.size))
                     if (read > 0) {
-                        got = true
+                        got.set(true)
                         val data = buffer.copyOfRange(0, read)
                         mainHandler.post { onResponse(data) }
                     }
@@ -249,9 +249,9 @@ class EarphoneLinkManager(context: Context) {
                     Thread.sleep(50)
                 }
             }
-            got
         }
-        return runCatching { future.get(timeoutMs + 500, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        runCatching { future.get(timeoutMs + 500, TimeUnit.MILLISECONDS) }
+        return got.get()
     }
 
     @SuppressLint("MissingPermission")
@@ -530,7 +530,6 @@ class EarphoneLinkManager(context: Context) {
                         } else {
                             post(onStatus, "BLE 连接结束：status=$status state=$newState")
                             gatt.close()
-                            mainHandler.post { onDone() }
                         }
                     }
 
@@ -538,7 +537,6 @@ class EarphoneLinkManager(context: Context) {
                         if (status != BluetoothGatt.GATT_SUCCESS) {
                             post(onStatus, "BLE 服务发现失败：status=$status")
                             gatt.close()
-                            mainHandler.post { onDone() }
                             return
                         }
                         val report = buildString {
