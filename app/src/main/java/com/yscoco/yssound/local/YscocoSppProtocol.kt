@@ -120,7 +120,31 @@ object YscocoSppProtocol {
         4 to "游戏模式"
     )
 
-    fun funcLabel(funcId: Int): String = KNOWN_FUNC_LABELS[funcId] ?: "未知动作(funcId=$funcId)"
+    /**
+     * 原版「原声」App 的完整按键动作列表。
+     * 来源：air.apk 资源表 `string/function_*` 的简体中文取值（14 项）。
+     * 这些动作在原版 App 中各自对应一个 funcId，其中只有 [KNOWN_FUNC_LABELS] 里的 4 项
+     * 已在真机上完成标定；其余需在原版 App 中逐项保存一次、抓 logcat 的
+     * `xx 22 01 00 03 keyId 01 funcId` 帧来确认。
+     */
+    val ORIGINAL_ACTIONS: List<String> = listOf(
+        "无作用",
+        "播放/暂停",
+        "上一曲",
+        "下一曲",
+        "音量加",
+        "音量减",
+        "语音助手",
+        "游戏模式",
+        "接听",
+        "挂断",
+        "ANC切换",
+        "拍照",
+        "功能锁定",
+        "回拨"
+    )
+
+    fun funcLabel(funcId: Int): String = KNOWN_FUNC_LABELS[funcId] ?: "未标定动作(funcId=$funcId)"
 
     fun keyLabel(keyId: Int): String = when (keyId) {
         1 -> "左耳·单击"

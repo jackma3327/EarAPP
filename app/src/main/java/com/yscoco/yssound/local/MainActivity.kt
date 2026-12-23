@@ -2,8 +2,13 @@ package com.yscoco.yssound.local
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -33,13 +38,17 @@ class MainActivity : Activity() {
     private lateinit var msgIdEdit: EditText
     private lateinit var qcyCmdEdit: EditText
     private lateinit var funcIdEdit: EditText
+    private lateinit var actionRefView: TextView
     private lateinit var payloadHexEdit: EditText
     private lateinit var probeRangeEdit: EditText
     private lateinit var localListenerCheck: CheckBox
+    private lateinit var grantPermissionButton: Button
 
     private var rxBuffer = ByteArray(0)
     private var seq = 0
     private var intentFuncId: Int? = null
+    private var permissionDialog: AlertDialog? = null
+    private var pendingAction: (() -> Unit)? = null
 
     private val statusCallback: (String) -> Unit = { message -> statusView.text = "状态：$message" }
 
@@ -71,9 +80,11 @@ class MainActivity : Activity() {
         msgIdEdit = findViewById(R.id.msgIdEdit)
         qcyCmdEdit = findViewById(R.id.qcyCmdEdit)
         funcIdEdit = findViewById(R.id.funcIdEdit)
+        actionRefView = findViewById(R.id.actionRefView)
         payloadHexEdit = findViewById(R.id.payloadHexEdit)
         probeRangeEdit = findViewById(R.id.probeRangeEdit)
         localListenerCheck = findViewById(R.id.localListenerCheck)
+        grantPermissionButton = findViewById(R.id.grantPermissionButton)
 
         setupSpinner(sideSpinner, EarSide.entries.map { it.label })
         setupSpinner(gestureSpinner, Gesture.entries.map { it.label })
@@ -100,35 +111,178 @@ class MainActivity : Activity() {
             funcIdEdit.setText(knownFuncIds[index].toString())
         }
 
+        actionRefView.text = buildString {
+            append("原版 App 全部动作（14 项）：")
+            append(YscocoSppProtocol.ORIGINAL_ACTIONS.joinToString("、"))
+            append("\n已标定 funcId：")
+            append(
+                YscocoSppProtocol.KNOWN_FUNC_LABELS.entries
+                    .joinToString("，") { "${it.key}=${it.value}" }
+            )
+            append("；其余动作的 funcId 待标定，可先手动填写 funcId 写入。")
+        }
+
         updateDeviceView()
         statusCallback(
             if (link.isLinkEnabled) {
-                "本地蓝牙模式已就绪（原声 SPP 帧协议；无服务器、无远控、无权限申请弹窗）"
+                "本地蓝牙模式已就绪（原声 SPP 帧协议；无服务器、无远控、无网络权限）"
             } else {
                 "严格零权限模式：仅本地媒体按键监听，不连接耳机、不写配置"
             }
         )
 
-        findViewById<Button>(R.id.selectDeviceButton).setOnClickListener { showBondedDevices() }
-        findViewById<Button>(R.id.scanBleButton).setOnClickListener { link.scanBle(8000, statusCallback) }
-        findViewById<Button>(R.id.writeKeyButton).setOnClickListener { writeKeyConfig() }
+        findViewById<Button>(R.id.selectDeviceButton).setOnClickListener {
+            ensureReadyThen { showBondedDevices() }
+        }
+        findViewById<Button>(R.id.scanBleButton).setOnClickListener {
+            ensureReadyThen { link.scanBle(8000, statusCallback) }
+        }
+        findViewById<Button>(R.id.writeKeyButton).setOnClickListener {
+            ensureReadyThen { writeKeyConfig() }
+        }
         findViewById<Button>(R.id.readKeyButton).setOnClickListener {
             statusView.text = "本机按键配置：\n${prefs.describeMappings()}"
         }
-        findViewById<Button>(R.id.readDeviceKeysButton).setOnClickListener { readDeviceKeyTable() }
-        findViewById<Button>(R.id.discoverBleButton).setOnClickListener { discoverBleServices() }
-        findViewById<Button>(R.id.probeButton).setOnClickListener { probeMsgIds() }
+        findViewById<Button>(R.id.readDeviceKeysButton).setOnClickListener {
+            ensureReadyThen { readDeviceKeyTable() }
+        }
+        findViewById<Button>(R.id.discoverBleButton).setOnClickListener {
+            ensureReadyThen { discoverBleServices() }
+        }
+        findViewById<Button>(R.id.probeButton).setOnClickListener {
+            ensureReadyThen { probeMsgIds() }
+        }
         findViewById<Button>(R.id.clearResponseButton).setOnClickListener {
             responseView.text = ""
             rxBuffer = ByteArray(0)
         }
+        grantPermissionButton.setOnClickListener { requestBluetoothPermissions() }
         localListenerCheck.setOnCheckedChangeListener { _, checked ->
             prefs.localListenerEnabled = checked
             if (checked) HeadsetButtonReceiver.register(this) else HeadsetButtonReceiver.unregister(this)
             statusCallback("本地媒体按键监听：${if (checked) "已开启" else "已关闭"}")
         }
 
+        // 启动即检查：若缺少蓝牙/附近设备权限，先弹说明框，再交由系统弹授权框
+        if (link.isLinkEnabled && BluetoothPermissions.missing(this).isNotEmpty()) {
+            window.decorView.postDelayed({ requestBluetoothPermissions() }, 400)
+        }
+
         applyIntentAutomation()
+    }
+
+    // ---------------------------------------------------------------- 权限
+
+    /**
+     * 执行需要蓝牙的动作前调用：缺权限则先弹授权框，授权成功后自动继续原动作。
+     */
+    private fun ensureReadyThen(action: () -> Unit) {
+        if (!link.isLinkEnabled) {
+            action()
+            return
+        }
+        requestBluetoothPermissions {
+            if (!link.isBluetoothOn()) {
+                statusCallback("蓝牙未开启，无法连接耳机")
+                AlertDialog.Builder(this)
+                    .setTitle("蓝牙未开启")
+                    .setMessage("需要开启系统蓝牙，才能连接耳机并修改按键配置。")
+                    .setPositiveButton("开启蓝牙") { _, _ ->
+                        runCatching { startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+                return@requestBluetoothPermissions
+            }
+            action()
+        }
+    }
+
+    /**
+     * 申请蓝牙 / 附近设备权限。
+     * 先用自定义说明框解释用途，再调用系统授权框；已全部授予则直接回调。
+     */
+    private fun requestBluetoothPermissions(onGranted: (() -> Unit)? = null) {
+        if (!link.isLinkEnabled) {
+            statusCallback("严格零权限版本不申请任何权限")
+            onGranted?.invoke()
+            return
+        }
+        val missing = BluetoothPermissions.missing(this)
+        if (missing.isEmpty()) {
+            statusCallback("蓝牙 / 附近设备权限已授予")
+            onGranted?.invoke()
+            return
+        }
+        pendingAction = onGranted
+        if (permissionDialog?.isShowing == true) return
+
+        val detail = missing.joinToString("\n") { "· ${BluetoothPermissions.label(it)}" }
+        permissionDialog = AlertDialog.Builder(this)
+            .setTitle("需要蓝牙 / 附近设备权限")
+            .setMessage(
+                "为了连接耳机并修改按键配置，本应用需要以下权限：\n\n$detail\n\n" +
+                    "这些权限只用于本机蓝牙通信；本应用没有网络权限，不会联网上传任何数据。"
+            )
+            .setPositiveButton("去授权") { _, _ ->
+                requestPermissions(missing.toTypedArray(), REQ_BLUETOOTH_PERMISSIONS)
+            }
+            .setNegativeButton("暂不") { _, _ ->
+                pendingAction = null
+                statusCallback("未授予蓝牙权限：无法连接耳机，也无法写入按键配置")
+            }
+            .setCancelable(false)
+            .create()
+        permissionDialog?.show()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_BLUETOOTH_PERMISSIONS) return
+
+        val denied = permissions.filterIndexed { index, _ ->
+            grantResults.getOrNull(index) != PackageManager.PERMISSION_GRANTED
+        }
+        val action = pendingAction
+        pendingAction = null
+
+        if (denied.isEmpty()) {
+            statusCallback("蓝牙 / 附近设备权限已授予，可以连接耳机")
+            action?.invoke()
+            return
+        }
+
+        statusCallback(
+            "权限被拒绝：${denied.joinToString("、") { BluetoothPermissions.label(it) }}；" +
+                "耳机连接与按键写入将无法使用"
+        )
+        val permanentlyDenied = denied.any { !shouldShowRequestPermissionRationale(it) }
+        if (permanentlyDenied) {
+            AlertDialog.Builder(this)
+                .setTitle("权限已被永久拒绝")
+                .setMessage(
+                    "请到「系统设置 → 应用 → 原声·本地版 → 权限」中，" +
+                        "手动开启「附近的设备」（Android 11 及以下为「位置信息」）。"
+                )
+                .setPositiveButton("打开设置") { _, _ -> openAppSettings() }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+    }
+
+    private fun openAppSettings() {
+        runCatching {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null)
+                )
+            )
+        }
     }
 
     private fun nextSeq(): Int {
@@ -219,10 +373,14 @@ class MainActivity : Activity() {
         }
 
         when (intent.getStringExtra("auto_action")?.lowercase()) {
-            "read_keys" -> window.decorView.postDelayed({ readDeviceKeyTable() }, 1200)
-            "discover" -> window.decorView.postDelayed({ discoverBleServices() }, 1200)
-            "probe" -> window.decorView.postDelayed({ probeMsgIds() }, 1200)
-            "write" -> window.decorView.postDelayed({ writeKeyConfig() }, 1200)
+            "read_keys" -> window.decorView.postDelayed({ ensureReadyThen { readDeviceKeyTable() } }, 1200)
+            "discover" -> window.decorView.postDelayed({ ensureReadyThen { discoverBleServices() } }, 1200)
+            "probe" -> window.decorView.postDelayed({ ensureReadyThen { probeMsgIds() } }, 1200)
+            "write" -> window.decorView.postDelayed({ ensureReadyThen { writeKeyConfig() } }, 1200)
+            "query" -> {
+                val subId = intent.getStringExtra("sub_id")?.toIntOrNull() ?: 0
+                window.decorView.postDelayed({ ensureReadyThen { querySubId(subId) } }, 1200)
+            }
         }
     }
 
@@ -357,6 +515,18 @@ class MainActivity : Activity() {
         sendFrame(frame, "读取按键表")
     }
 
+    /** 发送 0x27 查询帧（subId 可由 adb 传入），用于探索耳机支持的子命令。 */
+    private fun querySubId(subId: Int) {
+        persistInputs()
+        if (!link.isLinkEnabled) {
+            statusCallback("严格零权限版本不支持查询")
+            return
+        }
+        val frame = YscocoSppProtocol.query(nextSeq(), subId)
+        statusCallback("查询 subId=0x%02X …".format(subId and 0xFF))
+        sendFrame(frame, "查询 subId=0x%02X".format(subId and 0xFF))
+    }
+
     private fun writeKeyConfig() {
         persistInputs()
         val side = EarSide.entries[sideSpinner.selectedItemPosition]
@@ -431,5 +601,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val LOG_TAG = "EarAPP"
+        private const val REQ_BLUETOOTH_PERMISSIONS = 0x2701
     }
 }

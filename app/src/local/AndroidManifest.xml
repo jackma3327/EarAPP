@@ -3,9 +3,10 @@
 
     <!--
       local 风味：仅保留耳机扫描/连接/按键配置写入所必需的系统权限。
-      Android 12+ 的 BLUETOOTH_SCAN / BLUETOOTH_CONNECT 为运行时权限，
-      由系统在调用蓝牙 API 时弹出，本工程不编写任何权限申请弹窗或 requestPermissions 调用。
+      Android 12+ 的 BLUETOOTH_SCAN / BLUETOOTH_CONNECT 属于「附近的设备」运行时权限组，
+      由 MainActivity 在启动时先弹用途说明框、再调用系统授权框（见 BluetoothPermissions.kt）。
       Android 6~11 的 BLE 扫描依赖定位权限，因此 maxSdkVersion=30。
+      不声明任何网络、相机、麦克风、电话、通知、开机自启等权限。
     -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"

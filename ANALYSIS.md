@@ -185,3 +185,56 @@ D0 D2 C5 C2 | version(1) | packLen(2) | type(1) | frameControl(1) | sn(2) | hec(
 本机实测该耳机对伍奇 CLI（`23 23 … 40 40`）、伍奇 Pack（`D0 D2 C5 C2 …`）、QCY 帧（`FF len cmd plen …`）**全部无响应**，
 且 SDP 只声明 `00001101`(SPP)/`0000110b`/`0000110e`(AVRCP)/`0000111e`(HFP)，未声明 `00007033`。
 结论：该耳机使用「原声」自研 SPP 协议（本节），而非伍奇 CLI；伍奇实现保留为其它机型的兼容模式。
+
+## 8. 原版 App 的完整按键动作列表与权限模型调整
+
+### 8.1 完整动作列表（取自 air.apk 资源表）
+用自写 ARSC 解析器导出 `resources.arsc`（全局字符串池 90095 条、package `com.yscoco.yssound`、
+22 种类型 / 17499 个资源键），定位到原版 App 的按键动作资源 `string/function_*`，
+其简体中文取值共 **14 项**：
+
+| 资源名 | 简体中文 |
+|---|---|
+| `function_none` | 无作用 |
+| `function_play_pause` | 播放/暂停 |
+| `function_previous` | 上一曲 |
+| `function_next` | 下一曲 |
+| `function_volume_up` | 音量加 |
+| `function_volume_down` | 音量减 |
+| `function_assistant` | 语音助手 |
+| `function_game_mode` | 游戏模式 |
+| `function_answer` | 接听 |
+| `function_hang_up` | 挂断 |
+| `function_anc_mode` | ANC切换 |
+| `function_photo` | 拍照 |
+| `function_lock` | 功能锁定 |
+| `function_recall` | 回拨 |
+
+另有 `string/key_*`（`key_play_pause` / `key_previous` / `key_next` / `key_volume_increase` /
+`key_volume_reduce` / `key_settings`）为按键设置页的标题文案。
+
+### 8.2 funcId 标定进度
+手势 × 耳机侧的 keyId 映射已完整确认（左耳 1-4、右耳 5-8，对应 单击/双击/三击/长按），
+但 funcId 只标定了 4 项：`0=无作用`、`2=上一曲`、`3=音量减`、`4=游戏模式`。
+其余 10 项需在原版 App 中逐项保存一次、抓 `xx 22 01 00 03 keyId 01 funcId` 帧确认。
+
+> 说明：funcId 顺序与 `function_*` 资源顺序**不一致**（例如 `2=上一曲` 而非 `播放/暂停`），
+> 因此不能按资源顺序推断，必须真机标定。工程已把 14 项动作名写入
+> `YscocoSppProtocol.ORIGINAL_ACTIONS` 并在界面展示，标定完成后只需补全 `KNOWN_FUNC_LABELS`。
+
+### 8.3 权限模型调整（应用户要求）
+早期版本为「零权限申请、零权限弹窗」；现改为**按需申请蓝牙 / 附近设备权限**：
+
+- 新增 `BluetoothPermissions.kt`：按系统版本计算所需运行时权限
+  （Android 12+ 为 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`；Android 6~11 为 `ACCESS_FINE/COARSE_LOCATION`），
+  并**只申请当前 APK 实际声明过的权限**——因此 `zeroPermission` 风味仍不会弹任何授权框。
+- `MainActivity` 启动时先弹自定义用途说明框，再调用系统授权框；所有蓝牙动作都经
+  `ensureReadyThen {}` 前置检查，授权成功后自动继续原动作。
+- 拒绝授权不崩溃，只提示影响范围；被永久拒绝时引导到系统应用设置页。
+- 蓝牙未开启时提示并提供「开启蓝牙」入口。
+- **仍然不申请**：网络、后台定位、相机、麦克风、通讯录、电话、通知、开机自启、悬浮窗、安装 APK。
+- CI 守卫 `scripts/verify_manifest.py` 同步放宽：允许 `requestPermissions`，但源码中出现的
+  权限常量必须落在蓝牙白名单内，且 Manifest 不得出现任何禁止权限、Service/Provider 或网络依赖。
+
+### 8.4 自动化入口新增
+`auto_action` 增加 `query`（配合 `--es sub_id N` 发送 `0x27` 查询帧），用于继续探索耳机支持的子命令。

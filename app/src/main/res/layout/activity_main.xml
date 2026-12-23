@@ -60,6 +60,13 @@
                 android:text="@string/btn_scan_ble" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/grantPermissionButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/btn_grant_permission" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -126,6 +133,14 @@
             android:hint="funcId（0=无作用，2=上一曲，3=音量减，4=游戏模式）"
             android:inputType="number"
             android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/actionRefView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#6B7280"
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent"

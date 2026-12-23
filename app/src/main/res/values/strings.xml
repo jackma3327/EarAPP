@@ -4,6 +4,7 @@
     <string name="hint_status">状态：等待操作</string>
     <string name="btn_select_device">选择已配对耳机</string>
     <string name="btn_scan_ble">扫描附近 BLE 耳机</string>
+    <string name="btn_grant_permission">申请蓝牙 / 附近设备权限</string>
     <string name="btn_write_key">写入耳机按键配置</string>
     <string name="btn_read_key">读取本机配置</string>
     <string name="btn_read_device_keys">读取耳机按键表（cmd 0x27 / sub 0x05）</string>
@@ -24,5 +25,5 @@
     <string name="label_payload_hex">自定义负载（十六进制，留空则用 [keyId funcId]）</string>
     <string name="label_response">耳机响应</string>
     <string name="label_local_listener">启用本地媒体按键监听</string>
-    <string name="info_offline">本版本为纯本地构建：无服务器、无远控、无推送、无统计、无网络权限。协议帧基于 air.apk 内伍奇（Wuqi）SDK 的 CLI 规范重建。</string>
+    <string name="info_offline">本版本为纯本地构建：无服务器、无远控、无推送、无统计、无网络权限。仅申请蓝牙/附近设备权限（Android 11 及以下为位置信息）用于连接耳机。按键协议帧取自 air.apk 真机抓包还原的「原声」SPP 私有协议。</string>
 </resources>

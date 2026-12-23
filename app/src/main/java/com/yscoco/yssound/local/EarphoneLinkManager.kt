@@ -25,8 +25,8 @@ import java.util.concurrent.TimeUnit
  *
  * 设计约束：
  * - 仅使用蓝牙本地链路（SPP / BLE GATT），无任何远端通信或服务器指令。
- * - 不主动发起运行时权限申请，不弹出自定义权限申请框；
- *   Android 12+ 的蓝牙运行时授权由系统自行提示，拒绝时仅记录状态。
+ * - 运行时权限由 MainActivity 统一申请（见 BluetoothPermissions.kt）；
+ *   本类所有蓝牙调用仍捕获 SecurityException，拒绝授权时只上报状态、不崩溃。
  * - zeroPermission 风味下 [isLinkEnabled] 为 false，所有蓝牙调用直接短路。
  */
 class EarphoneLinkManager(context: Context) {
