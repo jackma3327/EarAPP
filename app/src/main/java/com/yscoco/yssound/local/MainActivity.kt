@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
@@ -82,6 +84,8 @@ class MainActivity : Activity() {
     private var pendingVerifyAt: Long = 0L
     private var lastKeyTable: Map<Int, Int> = emptyMap()
     private var advancedExpanded = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var operationInFlight = false
 
     private enum class Level { INFO, SUCCESS, WARNING, ERROR }
 
@@ -241,6 +245,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        android.util.Log.i(LOG_TAG, "onNewIntent auto_action=${intent?.getStringExtra("auto_action")}")
         if (intent != null) {
             setIntent(intent)
             applyIntentAutomation()
@@ -329,6 +334,7 @@ class MainActivity : Activity() {
             writeKeyButton.isEnabled = true
             readDeviceKeysButton.isEnabled = true
             writeKeyButton.text = getString(R.string.btn_write_key)
+            operationInFlight = false
         }
     }
 
@@ -1047,6 +1053,24 @@ class MainActivity : Activity() {
         )
     }
 
+    /** 自动化动作统一入口：上一个蓝牙操作未结束时直接拒绝，避免静默排队。 */
+    private fun runAutomated(action: () -> Unit) {
+        if (operationInFlight) {
+            setStatus("上一个蓝牙操作仍在进行，请稍候再试", Level.WARNING)
+            android.util.Log.i(LOG_TAG, "skip: operation in flight")
+            return
+        }
+        operationInFlight = true
+        mainHandler.postDelayed({ operationInFlight = false }, 12000)
+        ensureReadyThen {
+            try {
+                action()
+            } finally {
+                // sendFrame 内部会通过 onDone 复位按钮，这里只负责解除占用标记
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ 自动化
 
     /**
@@ -1057,6 +1081,7 @@ class MainActivity : Activity() {
      */
     private fun applyIntentAutomation() {
         val intent = intent ?: return
+        android.util.Log.i(LOG_TAG, "applyIntentAutomation action=${intent.getStringExtra("auto_action")}")
         intent.getStringExtra("spp_uuid")?.let { sppUuidEdit.setText(it) }
         intent.getStringExtra("service_uuid")?.let { bleServiceUuidEdit.setText(it) }
         intent.getStringExtra("write_uuid")?.let { bleCharUuidEdit.setText(it) }
@@ -1102,13 +1127,13 @@ class MainActivity : Activity() {
 
         val funcIdOverride = intent.getStringExtra("func_id")?.toIntOrNull()
         when (intent.getStringExtra("auto_action")?.lowercase()) {
-            "read_keys" -> window.decorView.postDelayed({ ensureReadyThen { readDeviceKeyTable() } }, 1200)
-            "discover" -> window.decorView.postDelayed({ ensureReadyThen { discoverBleServices() } }, 1200)
-            "probe" -> window.decorView.postDelayed({ ensureReadyThen { probeMsgIds() } }, 1200)
-            "write" -> window.decorView.postDelayed({ ensureReadyThen { writeKeyConfig(funcIdOverride) } }, 1200)
+            "read_keys" -> mainHandler.postDelayed({ runAutomated { readDeviceKeyTable() } }, 1200)
+            "discover" -> mainHandler.postDelayed({ runAutomated { discoverBleServices() } }, 1200)
+            "probe" -> mainHandler.postDelayed({ runAutomated { probeMsgIds() } }, 1200)
+            "write" -> mainHandler.postDelayed({ runAutomated { writeKeyConfig(funcIdOverride) } }, 1200)
             "query" -> {
                 val subId = intent.getStringExtra("sub_id")?.toIntOrNull() ?: 0
-                window.decorView.postDelayed({ ensureReadyThen { querySubId(subId) } }, 1200)
+                mainHandler.postDelayed({ runAutomated { querySubId(subId) } }, 1200)
             }
         }
     }
