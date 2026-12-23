@@ -40,14 +40,29 @@ enum class Gesture(val label: String, val leftKeyId: Int, val rightKeyId: Int) {
 
     fun keyId(side: EarSide): Int = if (side == EarSide.LEFT) leftKeyId else rightKeyId
 
-    /** 「原声」SPP 协议 keyId：左耳 1-4，右耳 5-8（单击/双击/三击/长按） */
+    /**
+     * 「原声」SPP 协议 keyId —— **左右耳交错排列**：
+     *
+     * | 手势 | 左耳 | 右耳 |
+     * |---|---|---|
+     * | 单击 | 1 | 2 |
+     * | 双击 | 3 | 4 |
+     * | 三击 | 5 | 6 |
+     * | 长按 | 7 | 8 |
+     *
+     * 依据（3 组独立证据）：
+     * 1. 原版 App 左耳页显示 + 按键表原始值，8/8 全部吻合；
+     * 2. 原版 App 右耳页显示 + 按键表原始值，8/8 全部吻合；
+     * 3. 标定时 7 个手势的写入帧顺序为 1,3,5,7,2,4,6，
+     *    按本映射解读正好是「左单击→左双击→左三击→左长按→右单击→右双击→右三击」。
+     */
     fun yscocoKeyId(side: EarSide): Int {
-        val base = if (side == EarSide.LEFT) 0 else 4
+        val base = if (side == EarSide.LEFT) 1 else 2
         return base + when (this) {
-            SINGLE -> 1
+            SINGLE -> 0
             DOUBLE -> 2
-            TRIPLE -> 3
-            LONG_PRESS -> 4
+            TRIPLE -> 4
+            LONG_PRESS -> 6
         }
     }
 

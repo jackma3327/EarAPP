@@ -160,21 +160,32 @@ object YscocoSppProtocol {
 
     fun funcLabel(funcId: Int): String = KNOWN_FUNC_LABELS[funcId] ?: "未标定动作(funcId=$funcId)"
 
+    /**
+     * keyId → 手势标签。左右耳**交错**排列：
+     * 1=左单击 2=右单击 3=左双击 4=右双击 5=左三击 6=右三击 7=左长按 8=右长按
+     */
     fun keyLabel(keyId: Int): String = when (keyId) {
         1 -> "左耳·单击"
-        2 -> "左耳·双击"
-        3 -> "左耳·三击"
-        4 -> "左耳·长按"
-        5 -> "右耳·单击"
-        6 -> "右耳·双击"
-        7 -> "右耳·三击"
+        2 -> "右耳·单击"
+        3 -> "左耳·双击"
+        4 -> "右耳·双击"
+        5 -> "左耳·三击"
+        6 -> "右耳·三击"
+        7 -> "左耳·长按"
         8 -> "右耳·长按"
         else -> "keyId=$keyId"
     }
 
+    /** 按「左耳四手势 → 右耳四手势」的顺序展示，便于阅读。 */
+    private val DISPLAY_ORDER = listOf(1, 3, 5, 7, 2, 4, 6, 8)
+
     fun describeKeyTable(table: Map<Int, Int>): String = buildString {
-        for ((keyId, funcId) in table) {
+        for (keyId in DISPLAY_ORDER) {
+            val funcId = table[keyId] ?: continue
             append("${keyLabel(keyId)} → ${funcLabel(funcId)}\n")
+        }
+        for ((keyId, funcId) in table) {
+            if (keyId !in DISPLAY_ORDER) append("${keyLabel(keyId)} → ${funcLabel(funcId)}\n")
         }
     }
 }
