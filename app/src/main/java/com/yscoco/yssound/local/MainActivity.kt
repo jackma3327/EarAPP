@@ -919,10 +919,11 @@ class MainActivity : Activity() {
             notifyUuid = parseUuid(prefs.bleNotifyUuid),
             packet = packet,
             onStatus = { message ->
-                if (message.contains("失败") || message.contains("异常") || message.contains("未授予")) {
-                    setStatus(message, Level.ERROR)
-                } else {
-                    setStatus(message, Level.INFO)
+                when {
+                    message.contains("失败") || message.contains("异常") || message.contains("未授予") ->
+                        setStatus(message, Level.ERROR)
+                    message.contains("未收到应答") -> setStatus(message, Level.WARNING)
+                    else -> setStatus(message, Level.INFO)
                 }
             },
             onResponse = responseCallback,
