@@ -1,40 +1,48 @@
 package com.yscoco.yssound.local
 
-/** 耳机按键可映射的本地动作，与远端服务器完全无关。 */
-enum class KeyAction(val code: Int, val label: String) {
-    DISABLED(0x00, "关闭（无动作）"),
-    PLAY_PAUSE(0x01, "播放 / 暂停"),
-    NEXT_TRACK(0x02, "下一曲"),
-    PREV_TRACK(0x03, "上一曲"),
-    VOLUME_UP(0x04, "音量 +"),
-    VOLUME_DOWN(0x05, "音量 -"),
-    ANC_TOGGLE(0x06, "降噪 / 通透切换"),
-    VOICE_ASSISTANT(0x07, "语音助手（本地唤起）");
+/**
+ * 耳机按键可映射的本地动作。
+ * funcId 取值来自公开逆向的伍奇/QCY 芯片按键功能表（0=无动作 … 11=ANC 切换）。
+ */
+enum class KeyAction(val funcId: Int, val label: String) {
+    DISABLED(0, "关闭（无动作）"),
+    PLAY_PAUSE(1, "播放 / 暂停"),
+    PREV_TRACK(2, "上一曲"),
+    NEXT_TRACK(3, "下一曲"),
+    VOICE_ASSISTANT(4, "语音助手"),
+    VOLUME_UP(5, "音量 +"),
+    VOLUME_DOWN(6, "音量 -"),
+    GAME_MODE(7, "游戏模式"),
+    ANSWER_CALL(8, "接听电话"),
+    REJECT_CALL(9, "拒接电话"),
+    ANC_TOGGLE(11, "降噪 / 通透切换");
 
     companion object {
-        fun fromCode(code: Int): KeyAction =
-            entries.firstOrNull { it.code == code } ?: DISABLED
+        fun fromFuncId(funcId: Int): KeyAction =
+            entries.firstOrNull { it.funcId == funcId } ?: DISABLED
     }
 }
 
-enum class EarSide(val code: Int, val label: String) {
-    LEFT(0x01, "左耳"),
-    RIGHT(0x02, "右耳");
-
-    companion object {
-        fun fromCode(code: Int): EarSide = if (code == 0x02) RIGHT else LEFT
-    }
+enum class EarSide(val label: String) {
+    LEFT("左耳"),
+    RIGHT("右耳")
 }
 
-enum class Gesture(val code: Int, val label: String) {
-    SINGLE(0x01, "单击"),
-    DOUBLE(0x02, "双击"),
-    TRIPLE(0x03, "三击"),
-    LONG_PRESS(0x04, "长按");
+/**
+ * 手势与 keyId 映射（伍奇/QCY 芯片）：
+ * 左耳 单击=1 双击=3 三击=5 长按=7；右耳 单击=2 双击=4 三击=6 长按=8。
+ */
+enum class Gesture(val label: String, val leftKeyId: Int, val rightKeyId: Int) {
+    SINGLE("单击", 1, 2),
+    DOUBLE("双击", 3, 4),
+    TRIPLE("三击", 5, 6),
+    LONG_PRESS("长按", 7, 8);
+
+    fun keyId(side: EarSide): Int = if (side == EarSide.LEFT) leftKeyId else rightKeyId
 
     companion object {
-        fun fromCode(code: Int): Gesture =
-            entries.firstOrNull { it.code == code } ?: SINGLE
+        fun fromKeyId(keyId: Int): Gesture? =
+            entries.firstOrNull { it.leftKeyId == keyId || it.rightKeyId == keyId }
     }
 }
 
@@ -48,35 +56,30 @@ enum class Transport(val label: String) {
     }
 }
 
-/**
- * 本地按键映射：写入耳机前先在本机保存，断线重连后仍可恢复。
- * 协议为通用占位格式，实际产品的私有命令字节需按耳机固件协议替换 buildPacket()。
- */
+enum class ProtocolMode(val label: String) {
+    WUQI_CLI("伍奇 CLI 帧（23 23 … 40 40）"),
+    WUQI_PACK("伍奇 Pack 帧（D0 D2 C5 C2 …）"),
+    QCY_FRAME("QCY 帧（FF len cmd plen …）"),
+    DIRECT_CHAR("直写特征（keyId funcId）");
+
+    companion object {
+        fun fromLabel(label: String): ProtocolMode =
+            entries.firstOrNull { it.label == label } ?: WUQI_CLI
+    }
+}
+
+/** 本地按键映射：写入耳机前先在本机保存，断线重连后仍可恢复。 */
 data class KeyMapping(
     val side: EarSide,
     val gesture: Gesture,
     val action: KeyAction
 ) {
-    fun key(): String = "key_${side.code}_${gesture.code}"
+    fun keyId(): Int = gesture.keyId(side)
 
-    companion object {
-        /**
-         * 通用 9 字节按键配置帧：
-         * AA 55 | CMD(0x0B) | SIDE | GESTURE | ACTION | XOR_CHECKSUM | 0D 0A
-         * 如目标耳机使用杰理 RCSP / 伍奇 CLI 协议，请在此替换为对应厂商帧格式。
-         */
-        fun buildPacket(side: EarSide, gesture: Gesture, action: KeyAction): ByteArray {
-            val payload = byteArrayOf(
-                0xAA.toByte(),
-                0x55.toByte(),
-                0x0B,
-                side.code.toByte(),
-                gesture.code.toByte(),
-                action.code.toByte()
-            )
-            var checksum = 0
-            for (b in payload) checksum = checksum xor (b.toInt() and 0xFF)
-            return payload + byteArrayOf(checksum.toByte(), 0x0D, 0x0A)
-        }
-    }
+    fun funcId(): Int = action.funcId
+
+    fun key(): String = "key_${side.name}_${gesture.name}"
+
+    /** 按键配置负载：[keyId, funcId] */
+    fun payload(): ByteArray = byteArrayOf(keyId().toByte(), funcId().toByte())
 }

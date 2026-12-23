@@ -18,16 +18,34 @@ class MainActivity : Activity() {
     private lateinit var link: EarphoneLinkManager
     private lateinit var statusView: TextView
     private lateinit var deviceView: TextView
+    private lateinit var responseView: TextView
     private lateinit var sideSpinner: Spinner
     private lateinit var gestureSpinner: Spinner
     private lateinit var actionSpinner: Spinner
     private lateinit var transportSpinner: Spinner
+    private lateinit var protocolSpinner: Spinner
     private lateinit var sppUuidEdit: EditText
     private lateinit var bleServiceUuidEdit: EditText
     private lateinit var bleCharUuidEdit: EditText
+    private lateinit var bleNotifyUuidEdit: EditText
+    private lateinit var moduleIdEdit: EditText
+    private lateinit var msgIdEdit: EditText
+    private lateinit var qcyCmdEdit: EditText
+    private lateinit var payloadHexEdit: EditText
+    private lateinit var probeRangeEdit: EditText
     private lateinit var localListenerCheck: CheckBox
 
     private val statusCallback: (String) -> Unit = { message -> statusView.text = "状态：$message" }
+
+    private val responseCallback: (ByteArray) -> Unit = { data ->
+        val parsed = WuqiCliProtocol.parse(data)
+        val line = if (parsed != null) parsed.describe() else "RAW ${WuqiCliProtocol.hex(data)}"
+        responseView.text = buildString {
+            append(responseView.text)
+            if (isNotEmpty()) append('\n')
+            append("← $line")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,31 +56,46 @@ class MainActivity : Activity() {
 
         statusView = findViewById(R.id.statusView)
         deviceView = findViewById(R.id.deviceView)
+        responseView = findViewById(R.id.responseView)
         sideSpinner = findViewById(R.id.sideSpinner)
         gestureSpinner = findViewById(R.id.gestureSpinner)
         actionSpinner = findViewById(R.id.actionSpinner)
         transportSpinner = findViewById(R.id.transportSpinner)
+        protocolSpinner = findViewById(R.id.protocolSpinner)
         sppUuidEdit = findViewById(R.id.sppUuidEdit)
         bleServiceUuidEdit = findViewById(R.id.bleServiceUuidEdit)
         bleCharUuidEdit = findViewById(R.id.bleCharUuidEdit)
+        bleNotifyUuidEdit = findViewById(R.id.bleNotifyUuidEdit)
+        moduleIdEdit = findViewById(R.id.moduleIdEdit)
+        msgIdEdit = findViewById(R.id.msgIdEdit)
+        qcyCmdEdit = findViewById(R.id.qcyCmdEdit)
+        payloadHexEdit = findViewById(R.id.payloadHexEdit)
+        probeRangeEdit = findViewById(R.id.probeRangeEdit)
         localListenerCheck = findViewById(R.id.localListenerCheck)
 
         setupSpinner(sideSpinner, EarSide.entries.map { it.label })
         setupSpinner(gestureSpinner, Gesture.entries.map { it.label })
         setupSpinner(actionSpinner, KeyAction.entries.map { it.label })
         setupSpinner(transportSpinner, Transport.entries.map { it.label })
+        setupSpinner(protocolSpinner, ProtocolMode.entries.map { it.label })
 
         sppUuidEdit.setText(prefs.sppUuid)
         bleServiceUuidEdit.setText(prefs.bleServiceUuid)
         bleCharUuidEdit.setText(prefs.bleCharacteristicUuid)
+        bleNotifyUuidEdit.setText(prefs.bleNotifyUuid)
+        moduleIdEdit.setText(prefs.moduleId.toString())
+        msgIdEdit.setText(prefs.msgId.toString())
+        qcyCmdEdit.setText(prefs.qcyCmdId.toString())
+        payloadHexEdit.setText(prefs.customPayloadHex)
+        probeRangeEdit.setText("0-63")
         transportSpinner.setSelection(Transport.entries.indexOf(prefs.transport))
+        protocolSpinner.setSelection(ProtocolMode.entries.indexOf(prefs.protocolMode))
         localListenerCheck.isChecked = prefs.localListenerEnabled
-        localListenerCheck.isEnabled = true
 
         updateDeviceView()
         statusCallback(
             if (link.isLinkEnabled) {
-                "本地蓝牙模式已就绪（无服务器、无远控、无权限申请弹窗）"
+                "本地蓝牙模式已就绪（伍奇 CLI 协议；无服务器、无远控、无权限申请弹窗）"
             } else {
                 "严格零权限模式：仅本地媒体按键监听，不连接耳机、不写配置"
             }
@@ -75,6 +108,8 @@ class MainActivity : Activity() {
             statusView.text = "本机按键配置：\n${prefs.describeMappings()}"
         }
         findViewById<Button>(R.id.discoverBleButton).setOnClickListener { discoverBleServices() }
+        findViewById<Button>(R.id.probeButton).setOnClickListener { probeMsgIds() }
+        findViewById<Button>(R.id.clearResponseButton).setOnClickListener { responseView.text = "" }
         localListenerCheck.setOnCheckedChangeListener { _, checked ->
             prefs.localListenerEnabled = checked
             if (checked) HeadsetButtonReceiver.register(this) else HeadsetButtonReceiver.unregister(this)
@@ -85,9 +120,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (prefs.localListenerEnabled) HeadsetButtonReceiver.register(this)
-        if (prefs.lastEvent.isNotBlank()) {
-            statusCallback(prefs.lastEvent)
-        }
+        if (prefs.lastEvent.isNotBlank()) statusCallback(prefs.lastEvent)
     }
 
     override fun onDestroy() {
@@ -129,7 +162,7 @@ class MainActivity : Activity() {
                 prefs.deviceAddress = device.address
                 prefs.deviceName = device.name ?: "未知设备"
                 updateDeviceView()
-                statusCallback("已选择 ${prefs.deviceName}；现在可写入按键配置\n${link.describeDevice(device)}")
+                statusCallback("已选择 ${prefs.deviceName}\n${link.describeDevice(device)}")
             }
             .setNegativeButton("取消", null)
             .show()
@@ -154,47 +187,105 @@ class MainActivity : Activity() {
         link.discoverBleServices(device, statusCallback)
     }
 
-    private fun writeKeyConfig() {
-        val side = EarSide.entries[sideSpinner.selectedItemPosition]
-        val gesture = Gesture.entries[gestureSpinner.selectedItemPosition]
-        val action = KeyAction.entries[actionSpinner.selectedItemPosition]
-        val transport = Transport.entries[transportSpinner.selectedItemPosition]
-        val mapping = KeyMapping(side, gesture, action)
-
-        prefs.saveMapping(mapping)
-        prefs.transport = transport
+    private fun persistInputs(): Boolean {
+        prefs.transport = Transport.entries[transportSpinner.selectedItemPosition]
+        prefs.protocolMode = ProtocolMode.entries[protocolSpinner.selectedItemPosition]
         prefs.sppUuid = sppUuidEdit.text.toString().trim()
         prefs.bleServiceUuid = bleServiceUuidEdit.text.toString().trim()
         prefs.bleCharacteristicUuid = bleCharUuidEdit.text.toString().trim()
+        prefs.bleNotifyUuid = bleNotifyUuidEdit.text.toString().trim()
+        prefs.moduleId = moduleIdEdit.text.toString().trim().toIntOrNull() ?: 0
+        prefs.msgId = msgIdEdit.text.toString().trim().toIntOrNull() ?: 0
+        prefs.qcyCmdId = qcyCmdEdit.text.toString().trim().toIntOrNull() ?: 0x2B
+        prefs.customPayloadHex = payloadHexEdit.text.toString().trim()
+        return true
+    }
 
-        val packet = KeyMapping.buildPacket(side, gesture, action)
-        statusCallback("已保存本地映射：${side.label}·${gesture.label} → ${action.label}；帧=${packet.joinToString(" ") { "%02X".format(it) }}")
+    private fun parseUuid(value: String): UUID? = runCatching { UUID.fromString(value) }.getOrNull()
+
+    private fun writeKeyConfig() {
+        persistInputs()
+        val side = EarSide.entries[sideSpinner.selectedItemPosition]
+        val gesture = Gesture.entries[gestureSpinner.selectedItemPosition]
+        val action = KeyAction.entries[actionSpinner.selectedItemPosition]
+        val mapping = KeyMapping(side, gesture, action)
+        prefs.saveMapping(mapping)
+
+        val custom = WuqiCliProtocol.parseHex(prefs.customPayloadHex)
+        val payload = custom ?: mapping.payload()
+
+        val packet = when (prefs.protocolMode) {
+            ProtocolMode.WUQI_CLI -> WuqiCliProtocol.buildCliMessage(prefs.moduleId, prefs.msgId, payload)
+            ProtocolMode.WUQI_PACK -> WuqiCliProtocol.buildPackMessage(payload)
+            ProtocolMode.QCY_FRAME -> WuqiCliProtocol.buildQcyFrame(prefs.qcyCmdId, payload)
+            ProtocolMode.DIRECT_CHAR -> payload
+        }
+
+        statusCallback(
+            "已保存：${side.label}·${gesture.label} → ${action.label} " +
+                "(keyId=${mapping.keyId()}, funcId=${mapping.funcId()})\n" +
+                "模式=${prefs.protocolMode.label}\n发送帧=${WuqiCliProtocol.hex(packet)}"
+        )
 
         val device = selectedDevice()
         if (device == null) {
             statusCallback("未找到已连接的耳机，请先在系统蓝牙设置中配对并选择设备")
             return
         }
+        responseView.text = ""
+        link.sendRaw(
+            device = device,
+            transport = prefs.transport,
+            sppUuid = parseUuid(prefs.sppUuid),
+            serviceUuid = parseUuid(prefs.bleServiceUuid),
+            writeUuid = parseUuid(prefs.bleCharacteristicUuid),
+            notifyUuid = parseUuid(prefs.bleNotifyUuid),
+            packet = packet,
+            onStatus = statusCallback,
+            onResponse = responseCallback
+        )
+    }
 
-        when (transport) {
-            Transport.SPP -> {
-                val uuid = runCatching { UUID.fromString(prefs.sppUuid) }.getOrNull()
-                if (uuid == null) {
-                    statusCallback("SPP UUID 格式不正确")
-                    return
-                }
-                link.writeKeyViaSpp(device, uuid, packet, statusCallback)
-            }
-
-            Transport.BLE -> {
-                val serviceUuid = runCatching { UUID.fromString(prefs.bleServiceUuid) }.getOrNull()
-                val charUuid = runCatching { UUID.fromString(prefs.bleCharacteristicUuid) }.getOrNull()
-                if (serviceUuid == null || charUuid == null) {
-                    statusCallback("BLE Service / Characteristic UUID 格式不正确")
-                    return
-                }
-                link.writeKeyViaBle(device, serviceUuid, charUuid, packet, statusCallback)
-            }
+    private fun probeMsgIds() {
+        persistInputs()
+        if (!link.isLinkEnabled) {
+            statusCallback("严格零权限版本不支持探测")
+            return
         }
+        val device = selectedDevice()
+        if (device == null) {
+            statusCallback("请先选择已配对耳机")
+            return
+        }
+        val range = probeRangeEdit.text.toString().trim()
+        val parts = range.split("-")
+        val from = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: 0
+        val to = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: from
+        if (to < from) {
+            statusCallback("探测范围格式应为 起始-结束，例如 0-63")
+            return
+        }
+        responseView.text = ""
+        statusCallback("开始探测 msgID $from..$to（moduleID=${prefs.moduleId}，${prefs.transport.label}）…")
+        link.probeMsgIds(
+            device = device,
+            transport = prefs.transport,
+            sppUuid = parseUuid(prefs.sppUuid),
+            serviceUuid = parseUuid(prefs.bleServiceUuid),
+            writeUuid = parseUuid(prefs.bleCharacteristicUuid),
+            notifyUuid = parseUuid(prefs.bleNotifyUuid),
+            moduleId = prefs.moduleId,
+            from = from,
+            to = to,
+            onStatus = statusCallback,
+            onResponse = { msgId, data ->
+                val parsed = WuqiCliProtocol.parse(data)
+                responseView.text = buildString {
+                    append(responseView.text)
+                    if (isNotEmpty()) append('\n')
+                    append("msgID=$msgId ← ${parsed?.describe() ?: WuqiCliProtocol.hex(data)}")
+                }
+            }
+        )
     }
 }

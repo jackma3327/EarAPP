@@ -7,13 +7,19 @@
     <string name="btn_write_key">写入耳机按键配置</string>
     <string name="btn_read_key">读取当前配置</string>
     <string name="btn_discover_ble">读取 BLE 服务（确认写入 UUID）</string>
+    <string name="btn_probe">探测 msgID</string>
+    <string name="btn_clear_response">清空响应</string>
     <string name="label_side">耳机侧</string>
     <string name="label_gesture">按键手势</string>
     <string name="label_action">映射动作</string>
+    <string name="label_protocol">协议模式</string>
     <string name="label_transport">通信方式</string>
-    <string name="label_spp_uuid">SPP UUID</string>
+    <string name="label_spp_uuid">SPP UUID（伍奇 CLI：00007033-…）</string>
     <string name="label_ble_service_uuid">BLE Service UUID</string>
-    <string name="label_ble_char_uuid">BLE Characteristic UUID</string>
+    <string name="label_ble_char_uuid">BLE 写入特征 UUID</string>
+    <string name="label_ble_notify_uuid">BLE 通知特征 UUID</string>
+    <string name="label_payload_hex">自定义负载（十六进制，留空则用 [keyId funcId]）</string>
+    <string name="label_response">耳机响应</string>
     <string name="label_local_listener">启用本地媒体按键监听</string>
-    <string name="info_offline">本版本为纯本地构建：无服务器、无远控、无推送、无统计、无网络权限。按键配置仅保存在本机并写入已连接的耳机。</string>
+    <string name="info_offline">本版本为纯本地构建：无服务器、无远控、无推送、无统计、无网络权限。协议帧基于 air.apk 内伍奇（Wuqi）SDK 的 CLI 规范重建。</string>
 </resources>

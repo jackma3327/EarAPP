@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
@@ -56,7 +57,7 @@ class EarphoneLinkManager(context: Context) {
         }
     }
 
-    /** 判断耳机是否声明了经典蓝牙 SPP 服务，帮助选择通信方式。 */
+    /** 展示设备声明的 UUID，帮助判断是否使用伍奇 CLI 通道。 */
     @SuppressLint("MissingPermission")
     fun describeDevice(device: BluetoothDevice): String {
         val uuids = try {
@@ -64,11 +65,11 @@ class EarphoneLinkManager(context: Context) {
         } catch (_: SecurityException) {
             "无权限读取"
         }
-        val spp = uuids.contains(SPP_UUID.toString(), ignoreCase = true)
+        val wuqi = uuids.contains("00007033", ignoreCase = true)
         return buildString {
             append("设备：${device.name ?: "未知"} [${device.address}]\n")
             append("已声明 UUID：$uuids\n")
-            append("经典蓝牙 SPP：${if (spp) "支持" else "未声明（建议改用 BLE GATT）"}")
+            append("伍奇 CLI 通道（00007033）：${if (wuqi) "已声明" else "未声明"}")
         }
     }
 
@@ -120,24 +121,48 @@ class EarphoneLinkManager(context: Context) {
     }
 
     /**
-     * 经典蓝牙 SPP 写入。
-     * 注意：不能在读取 ACK 之前关闭 outputStream，否则会得到 “Socket closed”。
+     * 发送一帧原始数据并等待耳机响应。
+     * SPP：连接 → 写入 → 读取响应；BLE：连接 → 打开 notify → 写入 → 接收 notify。
      */
     @SuppressLint("MissingPermission")
-    fun writeKeyViaSpp(
+    fun sendRaw(
         device: BluetoothDevice,
-        serviceUuid: UUID,
+        transport: Transport,
+        sppUuid: UUID?,
+        serviceUuid: UUID?,
+        writeUuid: UUID?,
+        notifyUuid: UUID?,
         packet: ByteArray,
-        onStatus: (String) -> Unit
+        onStatus: (String) -> Unit,
+        onResponse: (ByteArray) -> Unit
     ) {
         if (!isLinkEnabled) {
-            post(onStatus, "当前为严格零权限版本，无法向耳机写入按键配置")
+            post(onStatus, "当前为严格零权限版本，无法向耳机发送数据")
+            return
+        }
+        if (transport == Transport.SPP) {
+            sendRawSpp(device, sppUuid, packet, onStatus, onResponse)
+        } else {
+            sendRawBle(device, serviceUuid, writeUuid, notifyUuid, packet, onStatus, onResponse)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun sendRawSpp(
+        device: BluetoothDevice,
+        sppUuid: UUID?,
+        packet: ByteArray,
+        onStatus: (String) -> Unit,
+        onResponse: (ByteArray) -> Unit
+    ) {
+        if (sppUuid == null) {
+            post(onStatus, "SPP UUID 无效")
             return
         }
         executor.execute {
             var socket: BluetoothSocket? = null
             try {
-                socket = device.createRfcommSocketToServiceRecord(serviceUuid)
+                socket = device.createRfcommSocketToServiceRecord(sppUuid)
                 try {
                     adapter?.cancelDiscovery()
                 } catch (_: SecurityException) {
@@ -149,11 +174,7 @@ class EarphoneLinkManager(context: Context) {
                 closeQuietly(socket)
                 return@execute
             } catch (e: IOException) {
-                post(
-                    onStatus,
-                    "SPP 连接失败：${e.message}\n" +
-                        "该耳机可能不支持经典蓝牙 SPP，或已被其他应用占用；请改用 BLE GATT 并填入正确的 Service / Characteristic UUID。"
-                )
+                post(onStatus, "SPP 连接失败（UUID=$sppUuid）：${e.message}")
                 closeQuietly(socket)
                 return@execute
             } catch (e: Exception) {
@@ -166,13 +187,8 @@ class EarphoneLinkManager(context: Context) {
                 val out = socket.outputStream
                 out.write(packet)
                 out.flush()
-                post(onStatus, "SPP 已发送 ${packet.size} 字节，等待耳机 ACK（1.5 秒）…")
-                val ack = readAckWithTimeout(socket, 1500)
-                if (ack >= 0) {
-                    post(onStatus, "SPP 写入成功，耳机 ACK=0x%02X".format(ack))
-                } else {
-                    post(onStatus, "SPP 数据已发送，但未收到 ACK（按键配置帧可能与该耳机协议不匹配）")
-                }
+                post(onStatus, "SPP 已发送 ${packet.size} 字节：${WuqiCliProtocol.hex(packet)}")
+                readSppResponses(socket, 1500, onResponse)
             } catch (_: SecurityException) {
                 post(onStatus, "系统蓝牙权限未授予，无法写入")
             } catch (e: IOException) {
@@ -185,27 +201,39 @@ class EarphoneLinkManager(context: Context) {
         }
     }
 
-    private fun readAckWithTimeout(socket: BluetoothSocket, timeoutMs: Long): Int {
-        val future = ackExecutor.submit<Int> { socket.inputStream.read() }
-        return try {
-            future.get(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (_: Exception) {
-            future.cancel(true)
-            -1
+    private fun readSppResponses(socket: BluetoothSocket, timeoutMs: Long, onResponse: (ByteArray) -> Unit) {
+        val future = ackExecutor.submit {
+            val input = socket.inputStream
+            val buffer = ByteArray(512)
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                val available = input.available()
+                if (available > 0) {
+                    val read = input.read(buffer, 0, minOf(available, buffer.size))
+                    if (read > 0) {
+                        val data = buffer.copyOfRange(0, read)
+                        mainHandler.post { onResponse(data) }
+                    }
+                } else {
+                    Thread.sleep(50)
+                }
+            }
         }
+        runCatching { future.get(timeoutMs + 500, TimeUnit.MILLISECONDS) }
     }
 
-    /** BLE GATT 写入：优先带应答写入，失败时退回无应答写入。 */
     @SuppressLint("MissingPermission")
-    fun writeKeyViaBle(
+    private fun sendRawBle(
         device: BluetoothDevice,
-        serviceUuid: UUID,
-        characteristicUuid: UUID,
+        serviceUuid: UUID?,
+        writeUuid: UUID?,
+        notifyUuid: UUID?,
         packet: ByteArray,
-        onStatus: (String) -> Unit
+        onStatus: (String) -> Unit,
+        onResponse: (ByteArray) -> Unit
     ) {
-        if (!isLinkEnabled) {
-            post(onStatus, "当前为严格零权限版本，无法向耳机写入按键配置")
+        if (serviceUuid == null || writeUuid == null) {
+            post(onStatus, "BLE Service / 写入特征 UUID 无效")
             return
         }
         mainHandler.post {
@@ -227,26 +255,35 @@ class EarphoneLinkManager(context: Context) {
                             gatt.close()
                             return
                         }
-                        val characteristic = gatt.getService(serviceUuid)
-                            ?.getCharacteristic(characteristicUuid)
-                        if (characteristic == null) {
-                            post(
-                                onStatus,
-                                "未找到 Service=$serviceUuid / Characteristic=$characteristicUuid，请先点击「读取 BLE 服务」确认 UUID"
-                            )
+                        val service = gatt.getService(serviceUuid)
+                        val writeChar = service?.getCharacteristic(writeUuid)
+                        if (writeChar == null) {
+                            post(onStatus, "未找到 Service=$serviceUuid / 写入特征=$writeUuid，请先点击「读取 BLE 服务」")
                             gatt.close()
                             return
                         }
-                        characteristic.value = packet
-                        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                        var ok = gatt.writeCharacteristic(characteristic)
-                        if (!ok) {
-                            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                            ok = gatt.writeCharacteristic(characteristic)
-                            post(onStatus, if (ok) "已改用无应答写入并提交" else "BLE 写入提交失败")
-                        } else {
-                            post(onStatus, "BLE 按键配置帧已提交，等待写入结果…")
+                        val notifyChar = notifyUuid?.let { service.getCharacteristic(it) }
+                        if (notifyChar != null) {
+                            gatt.setCharacteristicNotification(notifyChar, true)
+                            notifyChar.getDescriptor(CCCD_UUID)?.let { descriptor ->
+                                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                                gatt.writeDescriptor(descriptor)
+                            }
                         }
+                        mainHandler.postDelayed({
+                            writeChar.value = packet
+                            writeChar.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                            var ok = gatt.writeCharacteristic(writeChar)
+                            if (!ok) {
+                                writeChar.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                                ok = gatt.writeCharacteristic(writeChar)
+                            }
+                            post(
+                                onStatus,
+                                if (ok) "BLE 已提交 ${packet.size} 字节：${WuqiCliProtocol.hex(packet)}"
+                                else "BLE 写入提交失败"
+                            )
+                        }, 350)
                     }
 
                     override fun onCharacteristicWrite(
@@ -256,19 +293,183 @@ class EarphoneLinkManager(context: Context) {
                     ) {
                         post(
                             onStatus,
-                            if (status == BluetoothGatt.GATT_SUCCESS) {
-                                "BLE 写入成功（特征 ${characteristic.uuid}）"
-                            } else {
-                                "BLE 写入返回错误 status=$status"
-                            }
+                            if (status == BluetoothGatt.GATT_SUCCESS) "BLE 写入成功（${characteristic.uuid}）"
+                            else "BLE 写入返回错误 status=$status"
                         )
-                        gatt.close()
+                        mainHandler.postDelayed({ gatt.close() }, 1200)
+                    }
+
+                    override fun onCharacteristicChanged(
+                        gatt: BluetoothGatt,
+                        characteristic: BluetoothGattCharacteristic,
+                        value: ByteArray
+                    ) {
+                        mainHandler.post { onResponse(value) }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onCharacteristicChanged(
+                        gatt: BluetoothGatt,
+                        characteristic: BluetoothGattCharacteristic
+                    ) {
+                        val value = characteristic.value ?: return
+                        mainHandler.post { onResponse(value) }
                     }
                 })
             } catch (_: SecurityException) {
                 post(onStatus, "系统蓝牙权限未授予，无法连接耳机")
             } catch (e: Exception) {
                 post(onStatus, "BLE 连接异常：${e.message}")
+            }
+        }
+    }
+
+    /** 逐个 msgID 发送空负载 CLI 帧，用于探测耳机支持的命令号。 */
+    @SuppressLint("MissingPermission")
+    fun probeMsgIds(
+        device: BluetoothDevice,
+        transport: Transport,
+        sppUuid: UUID?,
+        serviceUuid: UUID?,
+        writeUuid: UUID?,
+        notifyUuid: UUID?,
+        moduleId: Int,
+        from: Int,
+        to: Int,
+        onStatus: (String) -> Unit,
+        onResponse: (Int, ByteArray) -> Unit
+    ) {
+        if (!isLinkEnabled) {
+            post(onStatus, "当前为严格零权限版本，无法探测")
+            return
+        }
+        if (transport == Transport.SPP) {
+            if (sppUuid == null) {
+                post(onStatus, "SPP UUID 无效")
+                return
+            }
+            executor.execute {
+                var socket: BluetoothSocket? = null
+                try {
+                    socket = device.createRfcommSocketToServiceRecord(sppUuid)
+                    socket.connect()
+                } catch (e: Exception) {
+                    post(onStatus, "SPP 探测连接失败：${e.message}")
+                    closeQuietly(socket)
+                    return@execute
+                }
+                try {
+                    val out = socket.outputStream
+                    val input = socket.inputStream
+                    val buffer = ByteArray(512)
+                    for (msgId in from..to) {
+                        val frame = WuqiCliProtocol.buildCliMessage(moduleId, msgId, ByteArray(0))
+                        out.write(frame)
+                        out.flush()
+                        val deadline = System.currentTimeMillis() + 180
+                        while (System.currentTimeMillis() < deadline) {
+                            if (input.available() > 0) {
+                                val read = input.read(buffer)
+                                if (read > 0) {
+                                    val data = buffer.copyOfRange(0, read)
+                                    mainHandler.post { onResponse(msgId, data) }
+                                }
+                            } else {
+                                Thread.sleep(20)
+                            }
+                        }
+                    }
+                    post(onStatus, "SPP 探测完成：msgID $from..$to")
+                } catch (e: Exception) {
+                    post(onStatus, "SPP 探测异常：${e.message}")
+                } finally {
+                    closeQuietly(socket)
+                }
+            }
+            return
+        }
+
+        if (serviceUuid == null || writeUuid == null) {
+            post(onStatus, "BLE Service / 写入特征 UUID 无效")
+            return
+        }
+        mainHandler.post {
+            try {
+                device.connectGatt(appContext, false, object : BluetoothGattCallback() {
+                    var currentMsgId = from
+
+                    override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                        if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                            gatt.discoverServices()
+                        } else {
+                            post(onStatus, "BLE 探测连接结束：status=$status state=$newState")
+                            gatt.close()
+                        }
+                    }
+
+                    override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                        val service = gatt.getService(serviceUuid)
+                        val writeChar = service?.getCharacteristic(writeUuid)
+                        if (writeChar == null) {
+                            post(onStatus, "未找到写入特征 $writeUuid")
+                            gatt.close()
+                            return
+                        }
+                        val notifyChar = notifyUuid?.let { service.getCharacteristic(it) }
+                        if (notifyChar != null) {
+                            gatt.setCharacteristicNotification(notifyChar, true)
+                            notifyChar.getDescriptor(CCCD_UUID)?.let { descriptor ->
+                                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                                gatt.writeDescriptor(descriptor)
+                            }
+                        }
+                        mainHandler.postDelayed({ sendNext(gatt, writeChar) }, 350)
+                    }
+
+                    fun sendNext(gatt: BluetoothGatt, writeChar: BluetoothGattCharacteristic) {
+                        if (currentMsgId > to) {
+                            post(onStatus, "BLE 探测完成：msgID $from..$to")
+                            gatt.close()
+                            return
+                        }
+                        val frame = WuqiCliProtocol.buildCliMessage(moduleId, currentMsgId, ByteArray(0))
+                        writeChar.value = frame
+                        writeChar.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                        gatt.writeCharacteristic(writeChar)
+                    }
+
+                    override fun onCharacteristicWrite(
+                        gatt: BluetoothGatt,
+                        characteristic: BluetoothGattCharacteristic,
+                        status: Int
+                    ) {
+                        currentMsgId++
+                        mainHandler.postDelayed({ sendNext(gatt, characteristic) }, 150)
+                    }
+
+                    override fun onCharacteristicChanged(
+                        gatt: BluetoothGatt,
+                        characteristic: BluetoothGattCharacteristic,
+                        value: ByteArray
+                    ) {
+                        val msgId = (currentMsgId - 1).coerceAtLeast(from)
+                        mainHandler.post { onResponse(msgId, value) }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onCharacteristicChanged(
+                        gatt: BluetoothGatt,
+                        characteristic: BluetoothGattCharacteristic
+                    ) {
+                        val value = characteristic.value ?: return
+                        val msgId = (currentMsgId - 1).coerceAtLeast(from)
+                        mainHandler.post { onResponse(msgId, value) }
+                    }
+                })
+            } catch (_: SecurityException) {
+                post(onStatus, "系统蓝牙权限未授予，无法探测")
+            } catch (e: Exception) {
+                post(onStatus, "BLE 探测异常：${e.message}")
             }
         }
     }
@@ -335,6 +536,6 @@ class EarphoneLinkManager(context: Context) {
     }
 
     companion object {
-        val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

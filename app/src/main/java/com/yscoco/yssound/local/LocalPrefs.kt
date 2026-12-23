@@ -18,6 +18,10 @@ class LocalPrefs(context: Context) {
         get() = Transport.fromLabel(prefs.getString("transport", Transport.SPP.label) ?: "")
         set(value) = prefs.edit().putString("transport", value.label).apply()
 
+    var protocolMode: ProtocolMode
+        get() = ProtocolMode.fromLabel(prefs.getString("protocol_mode", ProtocolMode.WUQI_CLI.label) ?: "")
+        set(value) = prefs.edit().putString("protocol_mode", value.label).apply()
+
     var sppUuid: String
         get() = prefs.getString("spp_uuid", DEFAULT_SPP_UUID) ?: DEFAULT_SPP_UUID
         set(value) = prefs.edit().putString("spp_uuid", value).apply()
@@ -29,6 +33,26 @@ class LocalPrefs(context: Context) {
     var bleCharacteristicUuid: String
         get() = prefs.getString("ble_char_uuid", DEFAULT_BLE_CHAR_UUID) ?: DEFAULT_BLE_CHAR_UUID
         set(value) = prefs.edit().putString("ble_char_uuid", value).apply()
+
+    var bleNotifyUuid: String
+        get() = prefs.getString("ble_notify_uuid", DEFAULT_BLE_NOTIFY_UUID) ?: DEFAULT_BLE_NOTIFY_UUID
+        set(value) = prefs.edit().putString("ble_notify_uuid", value).apply()
+
+    var moduleId: Int
+        get() = prefs.getInt("module_id", 0)
+        set(value) = prefs.edit().putInt("module_id", value).apply()
+
+    var msgId: Int
+        get() = prefs.getInt("msg_id", 0)
+        set(value) = prefs.edit().putInt("msg_id", value).apply()
+
+    var qcyCmdId: Int
+        get() = prefs.getInt("qcy_cmd_id", 0x2B)
+        set(value) = prefs.edit().putInt("qcy_cmd_id", value).apply()
+
+    var customPayloadHex: String
+        get() = prefs.getString("custom_payload_hex", "") ?: ""
+        set(value) = prefs.edit().putString("custom_payload_hex", value).apply()
 
     var localListenerEnabled: Boolean
         get() = prefs.getBoolean("local_listener", false)
@@ -43,23 +67,29 @@ class LocalPrefs(context: Context) {
     }
 
     fun saveMapping(mapping: KeyMapping) {
-        prefs.edit().putInt(mapping.key(), mapping.action.code).apply()
+        prefs.edit().putInt(mapping.key(), mapping.funcId()).apply()
     }
 
     fun getAction(side: EarSide, gesture: Gesture): KeyAction =
-        KeyAction.fromCode(prefs.getInt(KeyMapping(side, gesture, KeyAction.DISABLED).key(), 0))
+        KeyAction.fromFuncId(prefs.getInt(KeyMapping(side, gesture, KeyAction.DISABLED).key(), 0))
 
     fun describeMappings(): String = buildString {
         for (side in EarSide.entries) {
             for (gesture in Gesture.entries) {
-                append("${side.label}·${gesture.label} → ${getAction(side, gesture).label}\n")
+                val mapping = KeyMapping(side, gesture, getAction(side, gesture))
+                append(
+                    "${side.label}·${gesture.label} → ${mapping.action.label} " +
+                        "(keyId=${mapping.keyId()}, funcId=${mapping.funcId()})\n"
+                )
             }
         }
     }
 
     companion object {
-        const val DEFAULT_SPP_UUID = "00001101-0000-1000-8000-00805F9B34FB"
-        const val DEFAULT_BLE_SERVICE_UUID = "0000ffe0-0000-1000-8000-00805f9b34fb"
-        const val DEFAULT_BLE_CHAR_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb"
+        // 伍奇（Wuqi）芯片 CLI 通道 UUID，取自 air.apk 内 org.wuqi.android.core.base.UUIDValue
+        const val DEFAULT_SPP_UUID = "00007033-0000-1000-8000-00805F9B34FB"
+        const val DEFAULT_BLE_SERVICE_UUID = "00007033-0000-1000-8000-00805F9B34FB"
+        const val DEFAULT_BLE_CHAR_UUID = "00001001-0000-1000-8000-00805F9B34FB"
+        const val DEFAULT_BLE_NOTIFY_UUID = "00001002-0000-1000-8000-00805F9B34FB"
     }
 }
